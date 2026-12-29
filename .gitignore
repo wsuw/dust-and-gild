@@ -1,0 +1,17 @@
+# Godot 4+ specific ignores
+.godot/
+.superpowers/
+
+# KOICAD local build cache (exported GLBs & textures in assets/ ARE committed for macOS/Linux sync)
+.koicad_workspace/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Exported builds
+exports/
+*.pck
+*.exe
+*.dmg
+*.app
