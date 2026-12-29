@@ -7,6 +7,7 @@ const AuctionEngine = preload("res://scripts/core/auction_engine.gd")
 const SaveManager = preload("res://scripts/core/save_manager.gd")
 const SfxSynth = preload("res://scripts/audio/sfx_synth.gd")
 const RestorationSurface = preload("res://scripts/workbench/restoration_surface.gd")
+const FurniturePiece = preload("res://scripts/workbench/furniture_piece.gd")
 
 var _passed := 0
 var _failed := 0
@@ -66,6 +67,7 @@ func _run_all() -> void:
 	_run_test("review_focus_5_save_manager_roundtrip_and_corrupt_recovery", _test_save_manager)
 	_run_test("task4_sfx_synth_builds_all_12_clips", _test_sfx_synth)
 	_run_test("task5_restoration_surface_brush_and_88_snap", _test_restoration_surface)
+	_run_test("task7_all_3_koicad_glbs_bind_interactive_parts", _test_glb_bindings)
 
 
 func _test_catalog() -> void:
@@ -282,3 +284,19 @@ func _test_restoration_surface() -> void:
 	var empty_surf := RestorationSurface.new()
 	empty_surf.setup(aabb, PackedVector3Array(), 8)
 	assert_approx(empty_surf.get_sanded_ratio(), 0.0, 0.001, "zero samples safe")
+
+
+func _test_glb_bindings() -> void:
+	for piece_def in FurnitureCatalog.get_all_pieces():
+		var pid: String = String(piece_def["id"])
+		var fp := FurniturePiece.new()
+		root.add_child(fp)
+		fp.load_from_catalog(pid, true)
+		assert_true(fp.surface != null, "%s initialized RestorationSurface" % pid)
+		assert_true(fp._part_nodes.has(String(piece_def["pry_part"])), "%s binds pry_part" % pid)
+		assert_true(fp._part_nodes.has(String(piece_def["loot_part"])), "%s binds loot_part" % pid)
+		for hw in piece_def["hardware_parts"]:
+			assert_true(fp._part_nodes.has(String(hw)), "%s binds hardware %s" % [pid, String(hw)])
+		assert_eq(fp.complete_pry(String(piece_def["pry_part"])), true, "%s pry succeeds once" % pid)
+		assert_eq(fp.complete_pry(String(piece_def["pry_part"])), false, "%s pry rejects duplicate" % pid)
+		fp.queue_free()
