@@ -177,7 +177,7 @@ func decide_loot_choice(choice: String) -> bool:
 		return true
 	elif choice == "bundle_story":
 		active_job["loot_decision"] = "bundle_story"
-		toast_message.emit("◆ 已随家具打包拍卖：拍卖估值 +20% 故事溢价 + $%d！" % int(loot.get("value", 0)))
+		toast_message.emit("◆ 已随家具打包拍卖：拍卖估值 +20%% 故事溢价 + $%d！" % int(loot.get("value", 0)))
 		return true
 	return false
 

@@ -450,4 +450,7 @@ func _test_phase2_systems() -> void:
 	assert_eq(gs.decide_loot_choice("keep_relic"), true, "keep relic succeeds")
 	assert_eq(gs.profile["kept_relics"].size(), 1, "relic stored in profile")
 	assert_eq(gs.decide_loot_choice("bundle_story"), false, "cannot re-decide loot twice")
+	# Also verify bundle_story branch formats cleanly without engine string errors
+	gs.active_job["loot_decision"] = "pending"
+	assert_eq(gs.decide_loot_choice("bundle_story"), true, "bundle_story branch executes cleanly")
 	gs.queue_free()
