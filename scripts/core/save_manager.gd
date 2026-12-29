@@ -12,6 +12,7 @@ static func default_profile() -> Dictionary:
 		"pieces_restored": 0,
 		"best_sale": 0,
 		"loot_discovered": [],
+		"kept_relics": [],
 		"tools": {
 			"prybar": 1,
 			"sander": 1,
@@ -62,6 +63,8 @@ static func _sanitize_profile(raw: Dictionary) -> Dictionary:
 	base["best_sale"] = maxi(0, int(raw.get("best_sale", 0)))
 	if typeof(raw.get("loot_discovered")) == TYPE_ARRAY:
 		base["loot_discovered"] = raw["loot_discovered"].duplicate()
+	if typeof(raw.get("kept_relics")) == TYPE_ARRAY:
+		base["kept_relics"] = raw["kept_relics"].duplicate(true)
 	if typeof(raw.get("tools")) == TYPE_DICTIONARY:
 		var tools: Dictionary = raw["tools"]
 		for k in ["prybar", "sander", "sprayer"]:

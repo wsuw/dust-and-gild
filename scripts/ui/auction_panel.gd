@@ -6,19 +6,22 @@ const ThemeHelper = preload("res://scripts/ui/ui_theme.gd")
 signal hype_requested()
 signal accept_requested()
 signal next_day_requested()
+signal before_preview_toggled(enabled: bool)
 
 var _stage_panel: PanelContainer = null
 var _receipt_panel: PanelContainer = null
 var _bid_lbl: Label = null
 var _event_lbl: Label = null
 var _buyers_box: VBoxContainer = null
+var _compare_btn: Button = null
 var _hype_btn: Button = null
 var _accept_btn: Button = null
 var _receipt_body: Label = null
+var _showing_before := false
 
 
 func _ready() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	# Right-side auction stage panel (leaves center 3D spotlight turntable unobstructed!)
@@ -58,6 +61,16 @@ func _ready() -> void:
 	_buyers_box.add_theme_constant_override("separation", 8)
 	col.add_child(_buyers_box)
 
+	_compare_btn = Button.new()
+	_compare_btn.text = "◆ 查看翻新前旧貌（Before / After）"
+	ThemeHelper.style_button(_compare_btn, ThemeHelper.COL_GOLD_DIM, false)
+	_compare_btn.pressed.connect(func() -> void:
+		_showing_before = not _showing_before
+		_compare_btn.text = "✦ 切回翻新后镜面神品" if _showing_before else "◆ 查看翻新前旧貌（Before / After）"
+		before_preview_toggled.emit(_showing_before)
+	)
+	col.add_child(_compare_btn)
+
 	_hype_btn = Button.new()
 	_hype_btn.text = "▲ 鼓动抬价（剩 3 次）"
 	ThemeHelper.style_button(_hype_btn, Color(0.95, 0.56, 0.22), true)
@@ -72,7 +85,7 @@ func _ready() -> void:
 
 	# Final Receipt Overlay
 	var center := CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(center)
 
@@ -113,7 +126,13 @@ func show_session(session: Dictionary) -> void:
 
 	var bid := int(session.get("current_bid", 0))
 	var loot := int(session.get("loot_value", 0))
-	_bid_lbl.text = "$%d%s" % [bid, (" (+暗格 $%d)" % loot) if loot > 0 else ""]
+	var vip := int(session.get("vip_bonus", 0))
+	var extras := ""
+	if loot > 0:
+		extras += " +暗格$%d" % loot
+	if vip > 0:
+		extras += " +VIP$%d" % vip
+	_bid_lbl.text = "$%d%s" % [bid, extras]
 	_event_lbl.text = String(session.get("last_event", ""))
 
 	for c in _buyers_box.get_children():
@@ -161,24 +180,29 @@ func show_session(session: Dictionary) -> void:
 	var walkout := bool(session.get("walkout", false))
 	_hype_btn.text = "已触发惊退流拍！" if walkout else "▲ 鼓动抬价（剩余 %d 次 · 高风险）" % left
 	_hype_btn.disabled = closed or left <= 0
-	_accept_btn.text = "◆ 接受抄底价落锤 ($%d)" % (bid + loot) if walkout else "◆ 立刻落锤成交 ($%d)" % (bid + loot)
+	_accept_btn.text = "◆ 接受抄底价落锤 ($%d)" % (bid + loot + vip) if walkout else "◆ 立刻落锤成交 ($%d)" % (bid + loot + vip)
 	_accept_btn.disabled = false
 
 
 func show_receipt(receipt: Dictionary) -> void:
+	_showing_before = false
+	before_preview_toggled.emit(false)
 	visible = true
 	_stage_panel.visible = false
 	_receipt_panel.visible = true
 	var loot_line := ""
 	if int(receipt.get("loot_value", 0)) > 0:
 		loot_line = "暗格战利品：%s  +$%d\n" % [String(receipt["loot_name"]), int(receipt["loot_value"])]
+	var vip_line := ""
+	if int(receipt.get("vip_bonus", 0)) > 0:
+		vip_line = "VIP 定制悬赏奖金：+$%d\n" % int(receipt["vip_bonus"])
 	var profit := int(receipt.get("net_profit", 0))
 	_receipt_body.text = (
 		"%s\n\n"
 		+ "拍品：%s（%s 级 · 修复度 %.0f%%）\n"
 		+ "得标买家：%s\n\n"
 		+ "拍卖成交价：+$%d\n"
-		+ "%s"
+		+ "%s%s"
 		+ "收购成本：-$%d\n"
 		+ "────────────────────\n"
 		+ "本单净收益：%s$%d"
@@ -190,6 +214,7 @@ func show_receipt(receipt: Dictionary) -> void:
 		String(receipt["buyer_name"]),
 		int(receipt["sale_price"]),
 		loot_line,
+		vip_line,
 		int(receipt["buy_price"]),
 		"+" if profit >= 0 else "",
 		profit,

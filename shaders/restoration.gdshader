@@ -20,6 +20,7 @@ uniform float triplanar_scale = 2.4;
 uniform float flash_intensity : hint_range(0.0, 2.0) = 0.0;
 uniform float highlight_pulse : hint_range(0.0, 1.0) = 0.0;
 uniform vec3 highlight_color : source_color = vec3(1.0, 0.76, 0.28);
+uniform float before_preview : hint_range(0.0, 1.0) = 0.0;
 
 varying vec3 v_piece_pos;
 varying vec3 v_piece_nrm;
@@ -67,7 +68,7 @@ void vertex() {
 void fragment() {
 	vec3 uvw = clamp((v_piece_pos - aabb_min) / max(aabb_size, vec3(0.001)), vec3(0.001), vec3(0.999));
 	vec2 mask = texture(mask_tex, uvw).rg;
-	float sanded = smoothstep(0.15, 0.85, mask.r);
+	float sanded = smoothstep(0.15, 0.85, mask.r) * (1.0 - before_preview);
 	float painted = smoothstep(0.15, 0.85, mask.g) * sanded;
 
 	// Natural wood via triplanar projection (zero UV stretching on CAD GLBs)

@@ -9,9 +9,11 @@ static func create_session(
 	score_info: Dictionary,
 	paint_id: String,
 	loot_value: int,
-	rng: RandomNumberGenerator
+	rng: RandomNumberGenerator,
+	bid_multiplier: float = 1.0,
+	vip_bonus: int = 0
 ) -> Dictionary:
-	var est := maxi(30, int(score_info.get("base_estimate", 150)))
+	var est := maxi(30, int(round(float(score_info.get("base_estimate", 150)) * maxf(0.5, bid_multiplier))))
 	var grade := String(score_info.get("grade", "B"))
 	var is_top_grade := grade == "S" or grade == "S+"
 
@@ -63,6 +65,7 @@ static func create_session(
 		"grade": grade,
 		"base_estimate": est,
 		"loot_value": maxi(0, loot_value),
+		"vip_bonus": maxi(0, vip_bonus),
 		"buyers": buyers,
 		"leader_idx": leader_idx,
 		"current_bid": top_bid,
@@ -142,18 +145,20 @@ static func accept_current_bid(session: Dictionary) -> Dictionary:
 	next["closed"] = true
 	var bid := maxi(20, int(next.get("current_bid", 20)))
 	var loot := maxi(0, int(next.get("loot_value", 0)))
+	var vip := maxi(0, int(next.get("vip_bonus", 0)))
 	var buyer_name := String(next["buyers"][int(next["leader_idx"])]["name"])
 	if not bool(next.get("walkout", false)):
-		next["last_event"] = "咚！落锤成交！%s 以 $%d 拍下，含暗格战利品共入账 $%d！" % [
+		next["last_event"] = "咚！落锤成交！%s 以 $%d 拍下，总计入账 $%d！" % [
 			buyer_name,
 			bid,
-			bid + loot,
+			bid + loot + vip,
 		]
 	return {
 		"ok": true,
 		"sale_price": bid,
 		"loot_value": loot,
-		"final_payout": bid + loot,
+		"vip_bonus": vip,
+		"final_payout": bid + loot + vip,
 		"buyer_name": buyer_name,
 		"session": next,
 	}

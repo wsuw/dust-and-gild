@@ -72,16 +72,21 @@ func _run_all() -> void:
 	_run_test("review_fix_softlock_and_double_auction_guard", _test_softlock_and_double_auction)
 	_run_test("review_fix_chair_leg_collider_and_moved_part_brush", _test_chair_collider_and_moved_brush)
 	_run_test("review_fix_paint_switch_and_live_prybar_level", _test_paint_switch_and_prybar_live)
+	_run_test("phase2_five_pieces_relic_passives_vip_and_ranks", _test_phase2_systems)
 
 
 func _test_catalog() -> void:
 	var pieces: Array = FurnitureCatalog.get_all_pieces()
-	assert_eq(pieces.size(), 3, "should have 3 antique pieces")
+	assert_eq(pieces.size(), 5, "should have 5 antique pieces")
 	var paints: Array = FurnitureCatalog.get_paints()
 	assert_eq(paints.size(), 4, "should have 4 paint finishes")
 	var ns: Dictionary = FurnitureCatalog.get_piece("vintage_nightstand")
 	assert_eq(ns.get("pry_part"), "drawer_top", "nightstand pry part")
 	assert_eq(ns.get("loot_part"), "hidden_pocket_watch", "nightstand loot part")
+	var gram: Dictionary = FurnitureCatalog.get_piece("gramophone_cabinet")
+	assert_eq(gram.get("pry_part"), "turntable_lid", "gramophone pry part")
+	var desk: Dictionary = FurnitureCatalog.get_piece("apothecary_desk")
+	assert_eq(desk.get("pry_part"), "writing_lid", "apothecary desk pry part")
 
 
 func _test_market_guards() -> void:
@@ -402,4 +407,47 @@ func _test_paint_switch_and_prybar_live() -> void:
 	assert_eq(gs.upgrade_tool("prybar"), true, "upgrade prybar to lv2 mid-job")
 	gs.record_pry_opened(String(gs.active_job["pry_part"]))
 	assert_eq(int(gs.active_job["prybar_level"]), 2, "pry loot uses live upgraded prybar lv2")
+	gs.queue_free()
+
+
+func _test_phase2_systems() -> void:
+	# 1. Relic passive aggregation & reputation ranks
+	var kept := [
+		{"id": "brass_watch", "buff_type": "bid_bonus", "buff_val": 0.10},
+		{"id": "gold_ingot", "buff_type": "loot_luck", "buff_val": 0.25},
+		{"id": "emerald_vial", "buff_type": "work_speed", "buff_val": 0.25},
+	]
+	var passives: Dictionary = FurnitureCatalog.get_relic_passives(kept)
+	assert_approx(float(passives["bid_bonus"]), 0.10, 0.001, "bid bonus aggregated")
+	assert_approx(float(passives["loot_luck"]), 0.25, 0.001, "loot luck aggregated")
+	assert_approx(float(passives["work_speed"]), 0.25, 0.001, "work speed aggregated")
+
+	var r1: Dictionary = FurnitureCatalog.get_reputation_rank(0, 0)
+	var r3: Dictionary = FurnitureCatalog.get_reputation_rank(5, 2)
+	assert_eq(int(r1["tier"]), 1, "starts at tier 1")
+	assert_true(int(r3["tier"]) >= 3 and float(r3["bid_mult"]) > 1.1, "higher rank boosts auction multiplier")
+
+	# 2. Daily VIP commission generation & matching payout check
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 2026
+	var listings: Array = MarketLogic.generate_listings(2, rng)
+	var vip: Dictionary = MarketLogic.generate_vip_order(2, listings, rng)
+	assert_true(String(vip.get("piece_id", "")) != "", "VIP order targets a listing piece")
+	assert_true(int(vip.get("bonus_cash", 0)) >= 90, "VIP bonus >= $90")
+	assert_eq(MarketLogic.check_vip_fulfilled(vip, String(vip["piece_id"]), String(vip["required_paint"]), "S"), true, "matching VIP order fulfilled")
+	assert_eq(MarketLogic.check_vip_fulfilled(vip, "wrong_piece", String(vip["required_paint"]), "S"), false, "wrong piece fails VIP")
+
+	# 3. Keep relic vs bundle story decision in GameState
+	var gs: Node = GameStateScript.new()
+	root.add_child(gs)
+	gs.profile = SaveManager.default_profile()
+	gs.profile["cash"] = 300
+	gs.listings = MarketLogic.generate_listings(1, rng)
+	gs.listings[0]["has_hidden_loot"] = true
+	assert_eq(gs.purchase_listing(0), true, "bought piece")
+	var loot: Dictionary = gs.record_pry_opened(String(gs.active_job["pry_part"]))
+	assert_true(not loot.is_empty(), "hidden loot popped")
+	assert_eq(gs.decide_loot_choice("keep_relic"), true, "keep relic succeeds")
+	assert_eq(gs.profile["kept_relics"].size(), 1, "relic stored in profile")
+	assert_eq(gs.decide_loot_choice("bundle_story"), false, "cannot re-decide loot twice")
 	gs.queue_free()

@@ -17,27 +17,37 @@ var sfx: Node = null
 
 var _cash_lbl: Label = null
 var _day_lbl: Label = null
+var _rank_lbl: Label = null
+var _vip_pill: PanelContainer = null
+var _vip_lbl: Label = null
 var _progress_box: PanelContainer = null
 var _score_lbl: Label = null
 var _steps_lbl: Label = null
 var _auction_btn: Button = null
 var _mute_btn: Button = null
+var _dock_wrap: VBoxContainer = null
 var _hover_lbl: Label = null
 var _pry_bar: ProgressBar = null
 var _pry_box: PanelContainer = null
 var _tool_buttons: Dictionary = {}
 var _paint_bar: PanelContainer = null
 var _paint_row: HBoxContainer = null
+var _toast_panel: PanelContainer = null
 var _toast_lbl: Label = null
 var _toast_timer := 0.0
 
 var _market_panel: MarketPanel = null
 var _auction_panel: AuctionPanel = null
 var _upgrade_panel: UpgradePanel = null
+var _loot_modal: Control = null
+var _loot_title_lbl: Label = null
+var _loot_desc_lbl: Label = null
+var _loot_keep_btn: Button = null
+var _loot_bundle_btn: Button = null
 
 
 func _ready() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	game_state = get_node_or_null(game_state_path)
@@ -52,9 +62,11 @@ func _ready() -> void:
 	if game_state != null:
 		game_state.profile_changed.connect(_on_profile_changed)
 		game_state.listings_changed.connect(_on_listings_changed)
+		game_state.vip_order_changed.connect(_on_vip_order_changed)
 		game_state.job_started.connect(_on_job_started)
 		game_state.job_updated.connect(_on_job_updated)
 		game_state.loot_revealed.connect(_on_loot_revealed)
+		game_state.loot_choice_needed.connect(_open_loot_choice)
 		game_state.auction_started.connect(_on_auction_started)
 		game_state.auction_updated.connect(_on_auction_updated)
 		game_state.auction_finished.connect(_on_auction_finished)
@@ -74,8 +86,8 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if _toast_timer > 0.0:
 		_toast_timer -= delta
-		if _toast_timer <= 0.0 and _toast_lbl != null:
-			_toast_lbl.visible = false
+		if _toast_timer <= 0.0 and _toast_panel != null:
+			_toast_panel.visible = false
 	_sync_tool_highlight()
 
 
@@ -115,6 +127,12 @@ func _build_top_bar() -> void:
 	_day_lbl.add_theme_font_size_override("font_size", 14)
 	_day_lbl.add_theme_color_override("font_color", ThemeHelper.COL_CREAM)
 	lrow.add_child(_day_lbl)
+
+	_rank_lbl = Label.new()
+	_rank_lbl.text = "见习修补匠 · 藏宝 0"
+	_rank_lbl.add_theme_font_size_override("font_size", 13)
+	_rank_lbl.add_theme_color_override("font_color", ThemeHelper.COL_GOLD)
+	lrow.add_child(_rank_lbl)
 
 	# Center live restoration progress pill
 	_progress_box = PanelContainer.new()
@@ -177,43 +195,62 @@ func _build_top_bar() -> void:
 	)
 	top.add_child(_mute_btn)
 
-	# Floating Toast
+	# Floating Toast & VIP Commission Pill
+	_vip_pill = PanelContainer.new()
+	_vip_pill.visible = false
+	_vip_pill.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_vip_pill.offset_left = 18
+	_vip_pill.offset_top = 74
+	_vip_pill.offset_right = 460
+	_vip_pill.offset_bottom = 112
+	_vip_pill.add_theme_stylebox_override("panel", ThemeHelper.make_panel(Color(0.18, 0.13, 0.08, 0.90), ThemeHelper.COL_GOLD_DIM, 10, 8))
+	add_child(_vip_pill)
+	_vip_lbl = Label.new()
+	_vip_lbl.add_theme_font_size_override("font_size", 12)
+	_vip_lbl.add_theme_color_override("font_color", ThemeHelper.COL_GOLD)
+	_vip_pill.add_child(_vip_lbl)
+
+	_toast_panel = PanelContainer.new()
+	_toast_panel.visible = false
+	_toast_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_toast_panel.offset_left = -320
+	_toast_panel.offset_right = 320
+	_toast_panel.offset_top = 122
+	_toast_panel.offset_bottom = 160
+	_toast_panel.add_theme_stylebox_override("panel", ThemeHelper.make_panel(Color(0.11, 0.085, 0.065, 0.94), ThemeHelper.COL_GOLD, 10, 8))
+	add_child(_toast_panel)
+
 	_toast_lbl = Label.new()
-	_toast_lbl.visible = false
-	_toast_lbl.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_toast_lbl.offset_left = -260
-	_toast_lbl.offset_right = 260
-	_toast_lbl.offset_top = 78
 	_toast_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_toast_lbl.add_theme_font_size_override("font_size", 15)
+	_toast_lbl.add_theme_font_size_override("font_size", 14)
 	_toast_lbl.add_theme_color_override("font_color", ThemeHelper.COL_GOLD)
-	add_child(_toast_lbl)
+	_toast_panel.add_child(_toast_lbl)
 
 
 func _build_bottom_dock() -> void:
-	var dock_wrap := VBoxContainer.new()
-	dock_wrap.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	dock_wrap.offset_left = -360
-	dock_wrap.offset_right = 360
-	dock_wrap.offset_top = -175
-	dock_wrap.offset_bottom = -16
-	dock_wrap.alignment = BoxContainer.ALIGNMENT_END
-	dock_wrap.add_theme_constant_override("separation", 8)
-	dock_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(dock_wrap)
+	_dock_wrap = VBoxContainer.new()
+	_dock_wrap.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_dock_wrap.offset_left = -360
+	_dock_wrap.offset_right = 360
+	_dock_wrap.offset_top = -175
+	_dock_wrap.offset_bottom = -16
+	_dock_wrap.alignment = BoxContainer.ALIGNMENT_END
+	_dock_wrap.add_theme_constant_override("separation", 8)
+	_dock_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_dock_wrap)
 
 	_hover_lbl = Label.new()
 	_hover_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hover_lbl.add_theme_font_size_override("font_size", 13)
 	_hover_lbl.add_theme_color_override("font_color", ThemeHelper.COL_CREAM)
 	_hover_lbl.text = "右键拖动旋转工作台 · 滚轮缩放 · 按 1–4 切换修复工具"
-	dock_wrap.add_child(_hover_lbl)
+	_dock_wrap.add_child(_hover_lbl)
 
 	# Paint Swatch Strip (shown when sprayer selected)
 	_paint_bar = PanelContainer.new()
 	_paint_bar.visible = false
 	_paint_bar.add_theme_stylebox_override("panel", ThemeHelper.make_panel(ThemeHelper.COL_BG_DARK, ThemeHelper.COL_GOLD_DIM, 10, 8))
-	dock_wrap.add_child(_paint_bar)
+	_dock_wrap.add_child(_paint_bar)
 
 	_paint_row = HBoxContainer.new()
 	_paint_row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -223,7 +260,7 @@ func _build_bottom_dock() -> void:
 	# 4-Tool Hotbar
 	var bar := PanelContainer.new()
 	bar.add_theme_stylebox_override("panel", ThemeHelper.make_panel(ThemeHelper.COL_BG_DARK, ThemeHelper.COL_GOLD, 14, 10))
-	dock_wrap.add_child(bar)
+	_dock_wrap.add_child(bar)
 
 	var hbox := HBoxContainer.new()
 	hbox.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -316,10 +353,80 @@ func _build_modals() -> void:
 	_auction_panel.next_day_requested.connect(func() -> void:
 		_auction_panel.visible = false
 		if workbench != null:
+			workbench.set_before_preview(false)
 			workbench.set_auction_mode(false)
 		_open_market()
 	)
+	_auction_panel.before_preview_toggled.connect(func(enabled: bool) -> void:
+		if workbench != null:
+			workbench.set_before_preview(enabled)
+	)
 	add_child(_auction_panel)
+
+	# Treasure Decision Modal (Keep as Desk Relic vs Bundle for +20% Story Auction)
+	_loot_modal = Control.new()
+	_loot_modal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_loot_modal.visible = false
+	_loot_modal.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(_loot_modal)
+
+	var ldim := ColorRect.new()
+	ldim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	ldim.color = Color(0.03, 0.025, 0.02, 0.68)
+	_loot_modal.add_child(ldim)
+
+	var lcenter := CenterContainer.new()
+	lcenter.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_loot_modal.add_child(lcenter)
+
+	var lframe := PanelContainer.new()
+	lframe.custom_minimum_size = Vector2(580, 320)
+	lframe.add_theme_stylebox_override("panel", ThemeHelper.make_panel(ThemeHelper.COL_BG_DARK, ThemeHelper.COL_GOLD, 16, 24))
+	lcenter.add_child(lframe)
+
+	var lcol := VBoxContainer.new()
+	lcol.add_theme_constant_override("separation", 14)
+	lframe.add_child(lcol)
+
+	_loot_title_lbl = Label.new()
+	_loot_title_lbl.add_theme_font_size_override("font_size", 22)
+	_loot_title_lbl.add_theme_color_override("font_color", ThemeHelper.COL_GOLD)
+	lcol.add_child(_loot_title_lbl)
+
+	_loot_desc_lbl = Label.new()
+	_loot_desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_loot_desc_lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_loot_desc_lbl.add_theme_font_size_override("font_size", 14)
+	_loot_desc_lbl.add_theme_color_override("font_color", ThemeHelper.COL_CREAM)
+	lcol.add_child(_loot_desc_lbl)
+
+	var btn_row := HBoxContainer.new()
+	btn_row.add_theme_constant_override("separation", 14)
+	lcol.add_child(btn_row)
+
+	_loot_keep_btn = Button.new()
+	_loot_keep_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ThemeHelper.style_button(_loot_keep_btn, ThemeHelper.COL_GOLD, true)
+	_loot_keep_btn.pressed.connect(func() -> void:
+		if game_state != null:
+			game_state.decide_loot_choice("keep_relic")
+		if workbench != null:
+			workbench.close_piece_compartment(true)
+		_close_loot_choice()
+	)
+	btn_row.add_child(_loot_keep_btn)
+
+	_loot_bundle_btn = Button.new()
+	_loot_bundle_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ThemeHelper.style_button(_loot_bundle_btn, ThemeHelper.COL_EMERALD, true)
+	_loot_bundle_btn.pressed.connect(func() -> void:
+		if game_state != null:
+			game_state.decide_loot_choice("bundle_story")
+		if workbench != null:
+			workbench.close_piece_compartment(true)
+		_close_loot_choice()
+	)
+	btn_row.add_child(_loot_bundle_btn)
 
 	_upgrade_panel = UpgradePanelScript.new()
 	_upgrade_panel.visible = false
@@ -339,10 +446,29 @@ func _open_market() -> void:
 		return
 	game_state.refresh_market_if_needed()
 	_upgrade_panel.visible = false
-	_market_panel.refresh(game_state.listings, game_state.profile, not game_state.active_job.is_empty())
+	_market_panel.refresh(game_state.listings, game_state.profile, not game_state.active_job.is_empty(), game_state.vip_order)
 	_market_panel.visible = true
 	if workbench != null:
 		workbench.set_ui_blocking(true)
+
+
+func _open_loot_choice(loot: Dictionary) -> void:
+	if _loot_modal == null:
+		return
+	_loot_title_lbl.text = "★ 暗格爆出【%s】%s！" % [String(loot.get("rarity", "稀有")), String(loot.get("name", ""))]
+	_loot_desc_lbl.text = "「%s」\n\n这件藏品可以永久陈列在你工坊右侧的天鹅绒托盘上提供肉鸽被动增益，也可以随家具一同推上拍卖台触发历史故事溢价！" % String(loot.get("note", ""))
+	_loot_keep_btn.text = "★ 留作镇店之宝\n(%s)" % String(loot.get("buff_desc", "永久增益"))
+	_loot_bundle_btn.text = "◆ 随家具打包拍卖\n(+$%d 且整场估值 +20%%)" % int(loot.get("value", 0))
+	_loot_modal.visible = true
+	if workbench != null:
+		workbench.set_ui_blocking(true)
+
+
+func _close_loot_choice() -> void:
+	if _loot_modal != null:
+		_loot_modal.visible = false
+	if workbench != null:
+		workbench.set_ui_blocking(_market_panel.visible or _upgrade_panel.visible or _auction_panel.visible)
 
 
 func _open_upgrades() -> void:
@@ -385,7 +511,10 @@ func _rebuild_paint_swatches() -> void:
 		var btn := Button.new()
 		btn.text = "%s%s%s" % [String(p["name"]), star, " (需Lv.2)" if locked else ""]
 		btn.disabled = locked
-		ThemeHelper.style_button(btn, p["color"] if selected else ThemeHelper.COL_GOLD_DIM, selected)
+		# Always keep readable cream text with glowing gold border when selected
+		ThemeHelper.style_button(btn, ThemeHelper.COL_GOLD if selected else ThemeHelper.COL_GOLD_DIM, false)
+		if selected:
+			btn.add_theme_color_override("font_color", ThemeHelper.COL_GOLD)
 		btn.pressed.connect(func() -> void:
 			if workbench != null:
 				workbench.set_active_paint(pid)
@@ -402,21 +531,35 @@ func _sync_tool_highlight() -> void:
 		var btn: Button = _tool_buttons[tid]
 		var is_sel: bool = (String(tid) == active)
 		btn.modulate = Color(1.0, 0.96, 0.80) if is_sel else Color(0.75, 0.72, 0.68)
-	_paint_bar.visible = (active == "sprayer") and not _market_panel.visible and not _auction_panel.visible and not _upgrade_panel.visible
+	var modal_open := _market_panel.visible or _auction_panel.visible or _upgrade_panel.visible or (_loot_modal != null and _loot_modal.visible)
+	if _dock_wrap != null:
+		_dock_wrap.visible = not modal_open and not game_state.active_job.is_empty()
+	_paint_bar.visible = (active == "sprayer") and not modal_open
 
 
 func _on_profile_changed(profile: Dictionary) -> void:
 	if _cash_lbl != null:
 		_cash_lbl.text = "$%d" % int(profile.get("cash", 0))
 	if _day_lbl != null:
-		_day_lbl.text = "第 %d 天 · 已翻新 %d 件" % [int(profile.get("day", 1)), int(profile.get("pieces_restored", 0))]
+		_day_lbl.text = "第 %d 天 · 翻新 %d 件" % [int(profile.get("day", 1)), int(profile.get("pieces_restored", 0))]
+	if _rank_lbl != null:
+		var relics: Array = profile.get("kept_relics", [])
+		var rank := Catalog.get_reputation_rank(int(profile.get("pieces_restored", 0)), relics.size())
+		_rank_lbl.text = "✦ %s · 镇店宝 %d" % [String(rank["title"]), relics.size()]
 	if _market_panel != null and _market_panel.visible:
-		_market_panel.refresh(game_state.listings, profile, not game_state.active_job.is_empty())
+		_market_panel.refresh(game_state.listings, profile, not game_state.active_job.is_empty(), game_state.vip_order)
 
 
 func _on_listings_changed(listings: Array) -> void:
 	if _market_panel != null and _market_panel.visible and game_state != null:
-		_market_panel.refresh(listings, game_state.profile, not game_state.active_job.is_empty())
+		_market_panel.refresh(listings, game_state.profile, not game_state.active_job.is_empty(), game_state.vip_order)
+
+
+func _on_vip_order_changed(vip: Dictionary) -> void:
+	if _vip_pill != null and _vip_lbl != null:
+		_vip_pill.visible = not vip.is_empty()
+		if not vip.is_empty():
+			_vip_lbl.text = "★ VIP悬赏：%s" % String(vip.get("brief", ""))
 
 
 func _on_job_started(_job: Dictionary) -> void:
@@ -483,7 +626,7 @@ func _on_hover_hint(text: String) -> void:
 
 func _show_toast(text: String) -> void:
 	_toast_lbl.text = text
-	_toast_lbl.visible = true
+	_toast_panel.visible = true
 	_toast_timer = 4.2
 
 

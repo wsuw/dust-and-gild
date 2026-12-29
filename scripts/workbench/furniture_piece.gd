@@ -18,6 +18,9 @@ var _part_nodes: Dictionary = {} # part_name -> MeshInstance3D
 var _wood_materials: Array[ShaderMaterial] = []
 var _pry_material: ShaderMaterial = null
 var _pry_done := false
+var _pry_orig_pos: Vector3 = Vector3.ZERO
+var _pry_comp_orig_pos: Vector3 = Vector3.ZERO
+var _pry_is_open := false
 var _hardware_done: Dictionary = {}
 var _loot_node: Node3D = null
 var _loot_base_y := 0.0
@@ -72,6 +75,7 @@ func load_from_catalog(p_id: String, has_hidden_loot: bool) -> void:
 	piece_def = Catalog.get_piece(piece_id)
 	_has_hidden_loot = has_hidden_loot
 	_pry_done = false
+	_pry_is_open = false
 	_hardware_done.clear()
 	_part_nodes.clear()
 	_wood_materials.clear()
@@ -161,10 +165,15 @@ func load_from_catalog(p_id: String, has_hidden_loot: bool) -> void:
 		var part_to_piece: Transform3D = _get_relative_transform(m, self)
 		var is_hw := hw_parts.has(pname)
 		var is_pry := (pname == pry_part)
+		var is_brass_decor := (pname == "brass_horn")
 
-		if is_hw:
+		if is_hw or is_brass_decor:
 			var rusty := StandardMaterial3D.new()
-			if String(piece_def.get("hardware_kind", "")) == "chair_leg":
+			if is_brass_decor:
+				rusty.albedo_color = Color(0.84, 0.66, 0.30)
+				rusty.metallic = 0.88
+				rusty.roughness = 0.32
+			elif String(piece_def.get("hardware_kind", "")) == "chair_leg":
 				rusty.albedo_color = Color(0.24, 0.16, 0.11)
 				rusty.roughness = 0.92
 			else:
@@ -238,6 +247,12 @@ func apply_brush_world(
 	return res
 
 
+func set_before_preview(enabled: bool) -> void:
+	var val := 1.0 if enabled else 0.0
+	for mat in _wood_materials:
+		mat.set_shader_parameter("before_preview", val)
+
+
 func trigger_completion_flash() -> void:
 	_flash_timer = 1.6
 
@@ -248,18 +263,28 @@ func complete_pry(part_name: String) -> bool:
 	_pry_done = true
 	var target: MeshInstance3D = _part_nodes.get(part_name)
 	var motion := String(piece_def.get("pry_motion", "slide_front"))
+	_pry_is_open = true
 	if target != null:
+		_pry_orig_pos = target.position
 		var tw := create_tween().set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
 		if motion == "slide_front":
 			tw.tween_property(target, "position", target.position + Vector3(0.0, 0.0, 0.20), 0.38)
 			var attached_handle: MeshInstance3D = _part_nodes.get("handle_top")
 			if part_name == "drawer_top" and attached_handle != null:
+				_pry_comp_orig_pos = attached_handle.position
 				tw.parallel().tween_property(attached_handle, "position", attached_handle.position + Vector3(0.0, 0.0, 0.20), 0.38)
 		elif motion == "pop_down":
-			# Pure translation avoids off-origin pivot clipping
 			tw.tween_property(target, "position", target.position + Vector3(0.0, -0.15, 0.14), 0.40)
 		elif motion == "pop_back":
 			tw.tween_property(target, "position", target.position + Vector3(0.0, -0.05, -0.24), 0.42)
+		elif motion == "pop_up":
+			tw.tween_property(target, "position", target.position + Vector3(0.0, 0.24, -0.10), 0.42)
+			var comp_name := String(piece_def.get("pry_companion", ""))
+			if comp_name != "":
+				var comp_node: MeshInstance3D = _part_nodes.get(comp_name)
+				if comp_node != null:
+					_pry_comp_orig_pos = comp_node.position
+					tw.parallel().tween_property(comp_node, "position", comp_node.position + Vector3(0.0, 0.24, -0.10), 0.42)
 
 	# Reveal gleaming hidden treasure moving cleanly outward along opening direction!
 	if _has_hidden_loot and _loot_node != null:
@@ -269,6 +294,8 @@ func complete_pry(part_name: String) -> bool:
 			pop_offset = Vector3(0.0, 0.04, -0.18)
 		elif motion == "pop_down":
 			pop_offset = Vector3(0.0, -0.08, 0.12)
+		elif motion == "pop_up":
+			pop_offset = Vector3(0.0, 0.14, 0.0)
 		var dest := _loot_node.position + pop_offset
 		_loot_base_y = dest.y
 		var tw_loot := create_tween().set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
@@ -283,6 +310,28 @@ func complete_pry(part_name: String) -> bool:
 
 	pry_opened.emit(part_name)
 	return true
+
+
+func close_pried_compartment(hide_loot: bool = true) -> void:
+	if hide_loot and _loot_node != null:
+		_loot_node.visible = false
+	if not _pry_is_open:
+		return
+	_pry_is_open = false
+	var part_name := String(piece_def.get("pry_part", ""))
+	var target: MeshInstance3D = _part_nodes.get(part_name)
+	if target != null:
+		var tw := create_tween().set_ease(Tween.EASE_IN_OUT).set_trans(Tween.TRANS_QUAD)
+		tw.tween_property(target, "position", _pry_orig_pos, 0.32)
+		if part_name == "drawer_top":
+			var attached_handle: MeshInstance3D = _part_nodes.get("handle_top")
+			if attached_handle != null:
+				tw.parallel().tween_property(attached_handle, "position", _pry_comp_orig_pos, 0.32)
+		var comp_name := String(piece_def.get("pry_companion", ""))
+		if comp_name != "":
+			var comp_node: MeshInstance3D = _part_nodes.get(comp_name)
+			if comp_node != null:
+				tw.parallel().tween_property(comp_node, "position", _pry_comp_orig_pos, 0.32)
 
 
 func install_hardware(part_name: String) -> bool:
