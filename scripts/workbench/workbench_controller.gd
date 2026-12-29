@@ -4,6 +4,7 @@ extends Node3D
 const Catalog = preload("res://scripts/core/furniture_catalog.gd")
 const PieceScript = preload("res://scripts/workbench/furniture_piece.gd")
 
+signal tool_changed(tool_id: String)
 signal pry_progress_changed(progress: float, visible: bool, hint_text: String)
 signal floating_callout(text: String, screen_pos: Vector2, color: Color)
 signal hover_hint_changed(text: String)
@@ -35,6 +36,8 @@ var _auction_mode := false
 var _ui_blocking := false
 
 var _dragging_orbit := false
+var _left_mouse_held := false
+var _hardware_click_pending := false
 var _pry_holding := false
 var _pry_target_part := ""
 var _pry_elapsed := 0.0
@@ -64,6 +67,8 @@ func _ready() -> void:
 func set_ui_blocking(blocked: bool) -> void:
 	_ui_blocking = blocked
 	if blocked:
+		_left_mouse_held = false
+		_hardware_click_pending = false
 		_stop_continuous_tools()
 
 
@@ -74,25 +79,39 @@ func add_camera_shake(amount: float) -> void:
 func set_active_tool(tool_id: String) -> void:
 	if game_state != null:
 		game_state.selected_tool = tool_id
+	_hardware_click_pending = false
 	_stop_continuous_tools()
 	if active_piece != null:
 		active_piece.set_active_tool(tool_id)
+	tool_changed.emit(tool_id)
 	if sfx != null:
 		sfx.play_sfx("ui_click", 0.04, -6.0)
 
 
 func set_active_paint(paint_id: String) -> void:
-	if game_state != null:
-		game_state.selected_paint_id = paint_id
-		if not game_state.active_job.is_empty():
-			game_state.active_job["paint_id"] = paint_id
 	var pdef := Catalog.get_paint(paint_id)
+	if game_state != null:
+		var spray_lvl := int(game_state.profile["tools"].get("sprayer", 1))
+		if spray_lvl < int(pdef.get("min_sprayer_level", 1)):
+			game_state.toast_message.emit("需将喷漆枪升至 Lv.%d 才可使用【%s】" % [int(pdef["min_sprayer_level"]), String(pdef["name"])])
+			return
+		var changed_paint := String(game_state.selected_paint_id) != paint_id
+		game_state.selected_paint_id = paint_id
+		if active_piece != null and active_piece.surface != null:
+			if changed_paint and active_piece.surface.get_painted_ratio() > 0.01:
+				active_piece.surface.clear_paint_channel()
+			game_state.update_surface_progress(
+				active_piece.surface.get_sanded_ratio(),
+				active_piece.surface.get_painted_ratio(),
+				paint_id
+			)
 	if active_piece != null:
 		active_piece.set_paint_finish(pdef)
 	if _mist_fx != null and _mist_fx.draw_pass_1 != null:
 		var mat := _mist_fx.draw_pass_1.surface_get_material(0)
 		if mat is StandardMaterial3D:
-			(mat as StandardMaterial3D).albedo_color = pdef["color"]
+			var col: Color = pdef["color"]
+			(mat as StandardMaterial3D).albedo_color = Color(col.r, col.g, col.b, 0.55)
 	if sfx != null:
 		sfx.play_sfx("ui_click", 0.05, -6.0)
 
@@ -139,12 +158,16 @@ func _unhandled_input(event: InputEvent) -> void:
 			_target_dist = clampf(_target_dist - 0.12, 1.02, 2.15)
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN and event.pressed:
 			_target_dist = clampf(_target_dist + 0.12, 1.02, 2.15)
-		elif event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
-			_stop_continuous_tools()
+		elif event.button_index == MOUSE_BUTTON_LEFT:
+			_left_mouse_held = event.pressed
+			if event.pressed and game_state != null and String(game_state.selected_tool) == "hardware":
+				_hardware_click_pending = true
+			if not event.pressed:
+				_stop_continuous_tools()
 
 	if event is InputEventMouseMotion and _dragging_orbit:
 		_target_yaw += event.relative.x * 0.0085
-		_target_pitch = clampf(_target_pitch - event.relative.y * 0.0055, -0.72, 0.16)
+		_target_pitch = clampf(_target_pitch - event.relative.y * 0.0055, -0.75, 0.42)
 
 
 func _process(delta: float) -> void:
@@ -237,8 +260,10 @@ func _handle_tool_raycast(delta: float) -> void:
 		else:
 			hover_hint_changed.emit("按住左键喷涂【%s】（需先打磨露出原木，88% 自动补满）" % String(Catalog.get_paint(game_state.selected_paint_id)["name"]))
 
-	var left_down := Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
-	if not left_down:
+	var click_hw := _hardware_click_pending
+	_hardware_click_pending = false
+	var left_down := _left_mouse_held and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+	if not left_down and not click_hw:
 		_stop_continuous_tools()
 		return
 
@@ -285,7 +310,7 @@ func _handle_tool_raycast(delta: float) -> void:
 		var tstats := Catalog.get_tool_stats(tool_id, int(game_state.profile["tools"][tool_id]))
 		var radius := float(tstats.get("radius", 0.12))
 		var strength := float(tstats.get("strength", 1.0)) * delta * 5.2
-		var brush_res := active_piece.apply_brush_world(hit_pos, radius, ch, strength)
+		var brush_res := active_piece.apply_brush_world(hit_pos, radius, ch, strength, collider)
 
 		if tool_id == "sander":
 			if sfx != null:
@@ -322,7 +347,7 @@ func _handle_tool_raycast(delta: float) -> void:
 			floating_callout.emit("✨ 烤漆抛光 100% 完工！", mouse_pos, Color(0.45, 0.96, 0.72))
 
 	elif tool_id == "hardware":
-		if is_hardware:
+		if click_hw and is_hardware:
 			var installed := active_piece.install_hardware(part_name)
 			if installed:
 				game_state.record_hardware_installed(part_name)
@@ -533,6 +558,10 @@ func _update_cursor_ring(pos: Vector3, nrm: Vector3, radius: float, tool_id: Str
 
 
 func _load_tex(res_path: String) -> Texture2D:
+	if ResourceLoader.exists(res_path):
+		var loaded := ResourceLoader.load(res_path) as Texture2D
+		if loaded != null:
+			return loaded
 	if not FileAccess.file_exists(res_path):
 		return null
 	var img := Image.load_from_file(ProjectSettings.globalize_path(res_path))

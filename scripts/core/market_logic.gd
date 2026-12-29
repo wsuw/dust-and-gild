@@ -12,8 +12,9 @@ static func generate_listings(day: int, rng: RandomNumberGenerator) -> Array[Dic
 		var p: Dictionary = pieces[i]
 		var price_jitter := rng.randf_range(0.88, 1.14)
 		var buy_price := maxi(40, int(round(float(p["base_buy_price"]) * price_jitter)))
-		if day == 1 and i == 0:
-			buy_price = mini(buy_price, 65)
+		if i == 0:
+			# Always keep cheapest antique lot affordable under the $80 bankruptcy safety floor
+			buy_price = mini(buy_price, 65 if day == 1 else 74)
 		var has_hidden_loot := rng.randf() < float(p["loot_chance"])
 		var condition_labels := ["厚尘发霉", "斑驳剥漆", "老旧受潮"]
 		listings.append({

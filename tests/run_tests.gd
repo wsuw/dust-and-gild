@@ -8,6 +8,7 @@ const SaveManager = preload("res://scripts/core/save_manager.gd")
 const SfxSynth = preload("res://scripts/audio/sfx_synth.gd")
 const RestorationSurface = preload("res://scripts/workbench/restoration_surface.gd")
 const FurniturePiece = preload("res://scripts/workbench/furniture_piece.gd")
+const GameStateScript = preload("res://scripts/core/game_state.gd")
 
 var _passed := 0
 var _failed := 0
@@ -68,6 +69,9 @@ func _run_all() -> void:
 	_run_test("task4_sfx_synth_builds_all_12_clips", _test_sfx_synth)
 	_run_test("task5_restoration_surface_brush_and_88_snap", _test_restoration_surface)
 	_run_test("task7_all_3_koicad_glbs_bind_interactive_parts", _test_glb_bindings)
+	_run_test("review_fix_softlock_and_double_auction_guard", _test_softlock_and_double_auction)
+	_run_test("review_fix_chair_leg_collider_and_moved_part_brush", _test_chair_collider_and_moved_brush)
+	_run_test("review_fix_paint_switch_and_live_prybar_level", _test_paint_switch_and_prybar_live)
 
 
 func _test_catalog() -> void:
@@ -300,3 +304,102 @@ func _test_glb_bindings() -> void:
 		assert_eq(fp.complete_pry(String(piece_def["pry_part"])), true, "%s pry succeeds once" % pid)
 		assert_eq(fp.complete_pry(String(piece_def["pry_part"])), false, "%s pry rejects duplicate" % pid)
 		fp.queue_free()
+
+
+func _test_softlock_and_double_auction() -> void:
+	# Critical #1: upgrades & knock-test cannot drop cash below cheapest unbought lot when idle
+	var gs: Node = GameStateScript.new()
+	root.add_child(gs)
+	gs.profile = SaveManager.default_profile() # $180
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 123
+	gs.listings = MarketLogic.generate_listings(2, rng)
+	var min_price := 999999
+	for l in gs.listings:
+		min_price = mini(min_price, int(l["buy_price"]))
+	assert_true(min_price <= 75, "Day 2 cheapest lot stays <= $75 for safety floor")
+
+	# Spending $120 on sander Lv.2 from $180 would leave $60 < min_price -> must be blocked while idle!
+	gs.profile["cash"] = 180
+	assert_eq(gs.upgrade_tool("sander"), false, "blocks idle upgrade that would soft-lock buying")
+	assert_eq(int(gs.profile["cash"]), 180, "cash preserved on blocked upgrade")
+
+	# Buy piece -> finish restoration -> auction -> double accept must NOT double-credit or crash
+	assert_eq(gs.purchase_listing(0), true, "purchase succeeds")
+	gs.active_job["pry_done"] = true
+	gs.update_surface_progress(1.0, 1.0, "walnut_oil")
+	assert_eq(gs.start_auction(), true, "auction starts")
+	var cash_before_accept := int(gs.profile["cash"])
+	var day_before := int(gs.profile["day"])
+	gs.accept_auction()
+	var cash_after_first := int(gs.profile["cash"])
+	assert_true(cash_after_first > cash_before_accept, "first accept pays out")
+	assert_eq(int(gs.profile["day"]), day_before + 1, "day increments once")
+	# Second rapid accept must be a safe no-op!
+	gs.accept_auction()
+	assert_eq(int(gs.profile["cash"]), cash_after_first, "second accept does not double-pay")
+	assert_eq(int(gs.profile["day"]), day_before + 1, "second accept does not double-increment day")
+	gs.queue_free()
+
+
+func _test_chair_collider_and_moved_brush() -> void:
+	# Critical #5: replacing broken chair leg must NOT leave old collider translated away
+	var chair := FurniturePiece.new()
+	root.add_child(chair)
+	chair.load_from_catalog("carved_wooden_chair", true)
+	assert_eq(chair.install_hardware("leg_br_broken"), true, "install chair leg")
+	var leg_node: MeshInstance3D = chair._part_nodes["leg_br_broken"]
+	var body_count := 0
+	for c in leg_node.get_children():
+		if c is StaticBody3D and not c.is_queued_for_deletion():
+			body_count += 1
+	assert_eq(body_count, 1, "new leg has exactly 1 active collider")
+	# Leg position sits near chair corner (abs x < 0.25, y around 0.21)
+	assert_true(absf(leg_node.position.x) < 0.28 and leg_node.position.y < 0.30, "new leg sits cleanly at corner")
+	chair.queue_free()
+
+	# Important #10: brushing a moved drawer maps back through initial_part_to_piece
+	var ns := FurniturePiece.new()
+	root.add_child(ns)
+	ns.load_from_catalog("vintage_nightstand", true)
+	var drw: MeshInstance3D = ns._part_nodes["drawer_top"]
+	var drw_body: StaticBody3D = null
+	for c in drw.get_children():
+		if c is StaticBody3D:
+			drw_body = c
+			break
+	assert_true(drw_body != null and drw_body.has_meta("initial_part_to_piece"), "drawer collider stores initial_part_to_piece")
+	# Move drawer out manually as if pried, then brush at moved piece-space position
+	drw.position += Vector3(0.0, 0.0, 0.20)
+	var moved_pt: Vector3 = ns._get_relative_transform(drw, ns) * drw.get_aabb().get_center()
+	var bres := ns.apply_brush_world(moved_pt, 0.18, 0, 1.0, drw_body)
+	assert_eq(bool(bres.get("changed", false)), true, "brushing moved drawer updates restoration voxels")
+	ns.queue_free()
+
+
+func _test_paint_switch_and_prybar_live() -> void:
+	# Important #7: clear_paint_channel resets painted_ratio to 0 while keeping sanded_ratio intact
+	var surf := RestorationSurface.new()
+	var aabb := AABB(Vector3(-0.5, 0.0, -0.5), Vector3(1.0, 1.0, 1.0))
+	var pts := PackedVector3Array([Vector3(0.0, 0.5, 0.0), Vector3(0.1, 0.5, 0.0)])
+	surf.setup(aabb, pts, 12)
+	surf.apply_brush(Vector3(0.0, 0.5, 0.0), 0.4, 0, 1.0)
+	surf.apply_brush(Vector3(0.0, 0.5, 0.0), 0.4, 1, 1.0)
+	assert_approx(surf.get_sanded_ratio(), 1.0, 0.01, "sanded 100%")
+	assert_approx(surf.get_painted_ratio(), 1.0, 0.01, "painted 100%")
+	surf.clear_paint_channel()
+	assert_approx(surf.get_sanded_ratio(), 1.0, 0.01, "sanded preserved on paint switch")
+	assert_approx(surf.get_painted_ratio(), 0.0, 0.01, "paint cleared on finish switch")
+
+	# Important #13: upgrading prybar mid-job updates active_job prybar_level when claiming loot
+	var gs: Node = GameStateScript.new()
+	root.add_child(gs)
+	gs.profile = SaveManager.default_profile()
+	gs.profile["cash"] = 500
+	gs.listings = MarketLogic.generate_listings(1, RandomNumberGenerator.new())
+	gs.purchase_listing(0)
+	assert_eq(int(gs.active_job["prybar_level"]), 1, "starts at prybar lv1")
+	assert_eq(gs.upgrade_tool("prybar"), true, "upgrade prybar to lv2 mid-job")
+	gs.record_pry_opened(String(gs.active_job["pry_part"]))
+	assert_eq(int(gs.active_job["prybar_level"]), 2, "pry loot uses live upgraded prybar lv2")
+	gs.queue_free()

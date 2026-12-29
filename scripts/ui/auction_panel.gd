@@ -158,10 +158,11 @@ func show_session(session: Dictionary) -> void:
 
 	var left := int(session.get("pushes_left", 0))
 	var closed := bool(session.get("closed", false))
-	_hype_btn.text = "🔥 鼓动抬价（剩余 %d 次 · 高风险）" % left
+	var walkout := bool(session.get("walkout", false))
+	_hype_btn.text = "已触发惊退流拍！" if walkout else "🔥 鼓动抬价（剩余 %d 次 · 高风险）" % left
 	_hype_btn.disabled = closed or left <= 0
-	_accept_btn.text = "🔨 立刻落锤成交 ($%d)" % (bid + loot)
-	_accept_btn.disabled = closed
+	_accept_btn.text = "🔨 接受抄底价落锤 ($%d)" % (bid + loot) if walkout else "🔨 立刻落锤成交 ($%d)" % (bid + loot)
+	_accept_btn.disabled = false
 
 
 func show_receipt(receipt: Dictionary) -> void:
@@ -173,7 +174,8 @@ func show_receipt(receipt: Dictionary) -> void:
 		loot_line = "暗格战利品：%s  +$%d\n" % [String(receipt["loot_name"]), int(receipt["loot_value"])]
 	var profit := int(receipt.get("net_profit", 0))
 	_receipt_body.text = (
-		"拍品：%s（%s 级 · 修复度 %.0f%%）\n"
+		"%s\n\n"
+		+ "拍品：%s（%s 级 · 修复度 %.0f%%）\n"
 		+ "得标买家：%s\n\n"
 		+ "拍卖成交价：+$%d\n"
 		+ "%s"
@@ -181,6 +183,7 @@ func show_receipt(receipt: Dictionary) -> void:
 		+ "────────────────────\n"
 		+ "本单净收益：%s$%d"
 	) % [
+		String(receipt.get("summary", "")),
 		String(receipt["piece_name"]),
 		String(receipt["grade"]),
 		float(receipt["percent"]),

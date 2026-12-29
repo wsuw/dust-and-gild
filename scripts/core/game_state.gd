@@ -23,6 +23,7 @@ var listings: Array = []
 var active_job: Dictionary = {}
 var current_score: Dictionary = {}
 var auction_session: Dictionary = {}
+var _auction_settled := false
 var selected_tool: String = "prybar"
 var selected_paint_id: String = "walnut_oil"
 
@@ -30,6 +31,9 @@ var selected_paint_id: String = "walnut_oil"
 func _ready() -> void:
 	rng.randomize()
 	profile = Saver.load_profile()
+	# Ensure player can always afford the cheapest opening antique lot after reload
+	if int(profile["cash"]) < 80:
+		profile["cash"] = 80
 	listings = Market.generate_listings(int(profile["day"]), rng)
 
 
@@ -49,7 +53,20 @@ func refresh_market_if_needed(force: bool = false) -> void:
 		listings_changed.emit(listings)
 
 
+func _get_min_unbought_price() -> int:
+	var min_p := 999999
+	for l in listings:
+		if not l.get("purchased", false):
+			min_p = mini(min_p, int(l.get("buy_price", 65)))
+	return 74 if min_p == 999999 else min_p
+
+
 func knock_test_listing(idx: int) -> bool:
+	if active_job.is_empty():
+		var reserve := _get_min_unbought_price()
+		if int(profile["cash"]) - Market.KNOCK_TEST_COST < reserve:
+			toast_message.emit("需至少保留 $%d 采购旧家具，暂不建议听诊" % reserve)
+			return false
 	var res := Market.inspect_listing(listings, idx, int(profile["cash"]))
 	if not res.get("ok", false):
 		toast_message.emit(String(res.get("reason", "无法听诊")))
@@ -80,7 +97,7 @@ func purchase_listing(idx: int) -> bool:
 	active_job["buy_price"] = int(bought["buy_price"])
 	active_job["paint_id"] = selected_paint_id
 	_recompute_score()
-	Saver.save_profile(profile)
+	# Note: Do not persist reduced cash until auction settlement so quitting mid-job never loses purchase gold
 	profile_changed.emit(profile)
 	listings_changed.emit(listings)
 	job_started.emit(active_job)
@@ -101,6 +118,8 @@ func update_surface_progress(sanded_ratio: float, painted_ratio: float, paint_id
 func record_pry_opened(part_name: String) -> Dictionary:
 	if active_job.is_empty():
 		return {}
+	# Always use live upgraded prybar level for hidden loot luck
+	active_job["prybar_level"] = int(profile["tools"].get("prybar", 1))
 	var res := Market.claim_pry_loot(active_job, part_name)
 	if not res.get("ok", false):
 		return {}
@@ -134,6 +153,7 @@ func start_auction() -> bool:
 	if not bool(current_score.get("can_auction", false)):
 		toast_message.emit("修复度需达到 70% 以上才能推上聚光灯拍卖台！")
 		return false
+	_auction_settled = false
 	var loot_val := int(active_job.get("loot_found", {}).get("value", 0))
 	auction_session = Auction.create_session(
 		String(active_job["piece_id"]),
@@ -147,26 +167,28 @@ func start_auction() -> bool:
 
 
 func hype_auction() -> Dictionary:
-	if auction_session.is_empty():
+	if _auction_settled or auction_session.is_empty():
 		return {"ok": false}
 	var res := Auction.push_hype(auction_session, rng)
 	if not res.get("ok", false):
 		toast_message.emit(String(res.get("reason", "无法继续抬价")))
 		return res
 	auction_session = res["session"]
+	# Keep walkout stage visible so player sees the scared-off buyer before clicking gavel settle
 	auction_updated.emit(auction_session)
-	if bool(auction_session.get("closed", false)):
-		_finalize_auction()
 	return res
 
 
 func accept_auction() -> void:
-	if auction_session.is_empty():
+	if _auction_settled or active_job.is_empty() or auction_session.is_empty():
 		return
 	_finalize_auction()
 
 
 func _finalize_auction() -> void:
+	if _auction_settled or active_job.is_empty() or auction_session.is_empty():
+		return
+	_auction_settled = true
 	var settled := Auction.accept_current_bid(auction_session)
 	auction_session = settled["session"]
 	var payout := int(settled["final_payout"])
@@ -176,9 +198,9 @@ func _finalize_auction() -> void:
 	profile["pieces_restored"] = int(profile["pieces_restored"]) + 1
 	profile["best_sale"] = maxi(int(profile["best_sale"]), payout)
 
-	# Bankruptcy safety floor so player can always afford Day's cheapest lot
-	if int(profile["cash"]) < 65:
-		profile["cash"] = 65
+	# Bankruptcy safety floor ($80 > max $74 Day 2+ nightstand lot)
+	if int(profile["cash"]) < 80:
+		profile["cash"] = 80
 
 	Saver.save_profile(profile)
 	var receipt := {
@@ -196,6 +218,7 @@ func _finalize_auction() -> void:
 	}
 	active_job = {}
 	current_score = {}
+	auction_session = {}
 	listings = Market.generate_listings(int(profile["day"]), rng)
 	profile_changed.emit(profile)
 	listings_changed.emit(listings)
@@ -212,6 +235,11 @@ func upgrade_tool(tool_id: String) -> bool:
 	if int(profile["cash"]) < cost:
 		toast_message.emit("资金不足（升级需 $%d）" % cost)
 		return false
+	if active_job.is_empty():
+		var reserve := _get_min_unbought_price()
+		if int(profile["cash"]) - cost < reserve:
+			toast_message.emit("需至少保留 $%d 采购下一件旧家具" % reserve)
+			return false
 	profile["cash"] = int(profile["cash"]) - cost
 	profile["tools"][tool_id] = cur_lvl + 1
 	Saver.save_profile(profile)

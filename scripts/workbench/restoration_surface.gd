@@ -198,6 +198,16 @@ func apply_brush(local_pos: Vector3, radius: float, channel: int, strength: floa
 	}
 
 
+func clear_paint_channel() -> void:
+	_paint_snapped = false
+	_sample_paint.fill(0.0)
+	_fill_channel(1, 0.0)
+	_gpu_dirty = true
+	if _tex3d != null:
+		_tex3d.update(_slices)
+		_gpu_dirty = false
+
+
 func _fill_channel(channel: int, value: float) -> void:
 	for img in _slices:
 		for y in range(_res):

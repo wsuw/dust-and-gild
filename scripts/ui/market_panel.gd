@@ -5,11 +5,13 @@ const ThemeHelper = preload("res://scripts/ui/ui_theme.gd")
 
 signal inspect_requested(idx: int)
 signal buy_requested(idx: int)
+signal refresh_requested()
 signal close_requested()
 
 var _title_lbl: Label = null
 var _cash_lbl: Label = null
 var _cards_box: HBoxContainer = null
+var _refresh_btn: Button = null
 var _close_btn: Button = null
 
 
@@ -61,6 +63,12 @@ func _ready() -> void:
 	_cash_lbl.add_theme_color_override("font_color", ThemeHelper.COL_EMERALD)
 	hdr.add_child(_cash_lbl)
 
+	_refresh_btn = Button.new()
+	_refresh_btn.text = "🔄 免费换一批"
+	ThemeHelper.style_button(_refresh_btn, ThemeHelper.COL_GOLD_DIM, false)
+	_refresh_btn.pressed.connect(func() -> void: refresh_requested.emit())
+	hdr.add_child(_refresh_btn)
+
 	_close_btn = Button.new()
 	_close_btn.text = "返回工作台"
 	ThemeHelper.style_button(_close_btn, ThemeHelper.COL_GOLD_DIM, false)
@@ -79,6 +87,7 @@ func refresh(listings: Array, profile: Dictionary, has_active_job: bool) -> void
 		return
 	_title_lbl.text = "旧货市场 · 第 %d 天古董盲挑" % int(profile.get("day", 1))
 	_cash_lbl.text = "可用资金 $%d   " % int(profile.get("cash", 0))
+	_refresh_btn.visible = not has_active_job
 	_close_btn.visible = has_active_job
 
 	for c in _cards_box.get_children():

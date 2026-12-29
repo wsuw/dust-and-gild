@@ -62,6 +62,7 @@ func _ready() -> void:
 		game_state.emit_initial_state()
 
 	if workbench != null:
+		workbench.tool_changed.connect(func(_tid: String) -> void: _rebuild_paint_swatches())
 		workbench.pry_progress_changed.connect(_on_pry_progress)
 		workbench.floating_callout.connect(_spawn_callout)
 		workbench.hover_hint_changed.connect(_on_hover_hint)
@@ -280,14 +281,19 @@ func _build_modals() -> void:
 	_market_panel = MarketPanelScript.new()
 	_market_panel.visible = false
 	_market_panel.inspect_requested.connect(func(idx: int) -> void:
-		if sfx != null:
-			sfx.play_sfx("wood_thud", 0.08, -3.0)
-		if game_state != null:
-			game_state.knock_test_listing(idx)
+		if game_state != null and game_state.knock_test_listing(idx):
+			if sfx != null:
+				sfx.play_sfx("wood_thud", 0.08, -3.0)
 	)
 	_market_panel.buy_requested.connect(func(idx: int) -> void:
 		if game_state != null and game_state.purchase_listing(idx):
 			_close_all_modals()
+	)
+	_market_panel.refresh_requested.connect(func() -> void:
+		if game_state != null:
+			game_state.refresh_market_if_needed(true)
+			if sfx != null:
+				sfx.play_sfx("ui_click", 0.06, -5.0)
 	)
 	_market_panel.close_requested.connect(_close_all_modals)
 	add_child(_market_panel)
@@ -298,7 +304,10 @@ func _build_modals() -> void:
 		if game_state != null:
 			var res: Dictionary = game_state.hype_auction()
 			if sfx != null and res.get("ok", false):
-				sfx.play_sfx("bid_paddle", 0.08, -2.0)
+				if bool(res.get("walkout", false)):
+					sfx.play_sfx("pry_snap", 0.04, -2.0)
+				else:
+					sfx.play_sfx("bid_paddle", 0.08, -2.0)
 	)
 	_auction_panel.accept_requested.connect(func() -> void:
 		if game_state != null:
@@ -393,7 +402,7 @@ func _sync_tool_highlight() -> void:
 		var btn: Button = _tool_buttons[tid]
 		var is_sel: bool = (String(tid) == active)
 		btn.modulate = Color(1.0, 0.96, 0.80) if is_sel else Color(0.75, 0.72, 0.68)
-	_paint_bar.visible = (active == "sprayer") and not _market_panel.visible and not _auction_panel.visible
+	_paint_bar.visible = (active == "sprayer") and not _market_panel.visible and not _auction_panel.visible and not _upgrade_panel.visible
 
 
 func _on_profile_changed(profile: Dictionary) -> void:

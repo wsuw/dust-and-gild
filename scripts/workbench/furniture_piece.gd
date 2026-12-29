@@ -20,6 +20,7 @@ var _pry_material: ShaderMaterial = null
 var _pry_done := false
 var _hardware_done: Dictionary = {}
 var _loot_node: Node3D = null
+var _loot_base_y := 0.0
 var _loot_light: OmniLight3D = null
 var _flash_timer := 0.0
 var _pulse_time := 0.0
@@ -57,9 +58,9 @@ func _process(delta: float) -> void:
 			else:
 				sm.emission_enabled = false
 
-	# Gentle levitation spin for revealed hidden treasure
+	# Gentle vertical bob for revealed hidden treasure (avoids off-origin pivot clipping!)
 	if _loot_node != null and _loot_node.visible and _pry_done:
-		_loot_node.rotate_y(delta * 1.6)
+		_loot_node.position.y = _loot_base_y + sin(_pulse_time * 3.2) * 0.014
 
 
 func set_active_tool(tool_id: String) -> void:
@@ -115,10 +116,10 @@ func load_from_catalog(p_id: String, has_hidden_loot: bool) -> void:
 	var loot_part := String(piece_def.get("loot_part", ""))
 	var hw_parts: Array = piece_def.get("hardware_parts", [])
 
-	# Recompute normalized piece-space AABB and sample wood surface points
+	# Recompute normalized piece-space AABB and collect wood meshes for area-weighted surface sampling
 	var norm_aabb := AABB()
 	var first_aabb := true
-	var sample_pts := PackedVector3Array()
+	var wood_meshes_for_sample: Array[Dictionary] = []
 
 	for m in meshes:
 		var pname := _resolve_part_name(m)
@@ -139,9 +140,10 @@ func load_from_catalog(p_id: String, has_hidden_loot: bool) -> void:
 			else:
 				norm_aabb = norm_aabb.expand(pp)
 
-		# Sample wood surface points for accurate restoration coverage %
 		if not hw_parts.has(pname):
-			_sample_mesh_points(m.mesh, part_to_piece, sample_pts, 48)
+			wood_meshes_for_sample.append({"mesh": m.mesh, "xf": part_to_piece})
+
+	var sample_pts := _build_area_weighted_samples(wood_meshes_for_sample, 360)
 
 	# Initialize 3D object-space restoration mask
 	surface = SurfaceScript.new()
@@ -192,7 +194,7 @@ func load_from_catalog(p_id: String, has_hidden_loot: bool) -> void:
 			if is_pry:
 				_pry_material = mat
 
-		# Build exact trimesh collider for mouse raycasting
+		# Build exact trimesh collider for mouse raycasting + store initial transform for moved-part painting
 		m.create_trimesh_collision()
 		for child in m.get_children():
 			if child is StaticBody3D:
@@ -200,6 +202,7 @@ func load_from_catalog(p_id: String, has_hidden_loot: bool) -> void:
 				child.set_meta("is_pryable", is_pry)
 				child.set_meta("is_hardware", is_hw)
 				child.set_meta("mesh_node", m)
+				child.set_meta("initial_part_to_piece", part_to_piece)
 
 
 func set_paint_finish(paint_def: Dictionary) -> void:
@@ -209,10 +212,22 @@ func set_paint_finish(paint_def: Dictionary) -> void:
 		mat.set_shader_parameter("paint_metallic", float(paint_def["metallic"]))
 
 
-func apply_brush_world(world_pos: Vector3, radius: float, channel: int, strength: float) -> Dictionary:
+func apply_brush_world(
+	world_pos: Vector3,
+	radius: float,
+	channel: int,
+	strength: float,
+	hit_collider: Object = null
+) -> Dictionary:
 	if surface == null:
 		return {"changed": false}
-	var local_pos := to_local(world_pos)
+	var local_pos: Vector3 = to_local(world_pos) if is_inside_tree() else world_pos
+	if hit_collider != null and hit_collider.has_meta("mesh_node") and hit_collider.has_meta("initial_part_to_piece"):
+		var m_node := hit_collider.get_meta("mesh_node") as Node3D
+		var init_xf: Transform3D = hit_collider.get_meta("initial_part_to_piece")
+		if m_node != null:
+			var mesh_local: Vector3 = m_node.to_local(world_pos) if m_node.is_inside_tree() else (_get_relative_transform(m_node, self).affine_inverse() * world_pos)
+			local_pos = init_xf * mesh_local
 	var res := surface.apply_brush(local_pos, radius, channel, strength)
 	if bool(res.get("just_snapped_sand", false)):
 		trigger_completion_flash()
@@ -232,8 +247,8 @@ func complete_pry(part_name: String) -> bool:
 		return false
 	_pry_done = true
 	var target: MeshInstance3D = _part_nodes.get(part_name)
+	var motion := String(piece_def.get("pry_motion", "slide_front"))
 	if target != null:
-		var motion := String(piece_def.get("pry_motion", "slide_front"))
 		var tw := create_tween().set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
 		if motion == "slide_front":
 			tw.tween_property(target, "position", target.position + Vector3(0.0, 0.0, 0.20), 0.38)
@@ -241,22 +256,29 @@ func complete_pry(part_name: String) -> bool:
 			if part_name == "drawer_top" and attached_handle != null:
 				tw.parallel().tween_property(attached_handle, "position", attached_handle.position + Vector3(0.0, 0.0, 0.20), 0.38)
 		elif motion == "pop_down":
-			tw.tween_property(target, "position", target.position + Vector3(0.0, -0.16, 0.14), 0.40)
-			tw.parallel().tween_property(target, "rotation_degrees", Vector3(24.0, 0.0, 8.0), 0.40)
+			# Pure translation avoids off-origin pivot clipping
+			tw.tween_property(target, "position", target.position + Vector3(0.0, -0.15, 0.14), 0.40)
 		elif motion == "pop_back":
-			tw.tween_property(target, "position", target.position + Vector3(0.0, -0.06, -0.24), 0.42)
-			tw.parallel().tween_property(target, "rotation_degrees", Vector3(-18.0, 12.0, 0.0), 0.42)
+			tw.tween_property(target, "position", target.position + Vector3(0.0, -0.05, -0.24), 0.42)
 
-	# Reveal gleaming hidden treasure if this piece carries one!
+	# Reveal gleaming hidden treasure moving cleanly outward along opening direction!
 	if _has_hidden_loot and _loot_node != null:
 		_loot_node.visible = true
-		var start_pos := _loot_node.position
-		var tw_loot := create_tween().set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_ELASTIC)
-		tw_loot.tween_property(_loot_node, "position", start_pos + Vector3(0.0, 0.14, 0.06), 0.7)
+		var pop_offset := Vector3(0.0, 0.14, 0.10)
+		if motion == "pop_back":
+			pop_offset = Vector3(0.0, 0.04, -0.18)
+		elif motion == "pop_down":
+			pop_offset = Vector3(0.0, -0.08, 0.12)
+		var dest := _loot_node.position + pop_offset
+		_loot_base_y = dest.y
+		var tw_loot := create_tween().set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
+		tw_loot.tween_property(_loot_node, "position", dest, 0.55)
 		_loot_light = OmniLight3D.new()
 		_loot_light.light_color = Color(1.0, 0.82, 0.30)
 		_loot_light.light_energy = 2.6
 		_loot_light.omni_range = 1.4
+		var lbox := (_loot_node as MeshInstance3D).get_aabb()
+		_loot_light.position = lbox.get_center()
 		_loot_node.add_child(_loot_light)
 
 	pry_opened.emit(part_name)
@@ -274,7 +296,10 @@ func install_hardware(part_name: String) -> bool:
 		var oak_alb := _load_tex("res://assets/textures/oak_natural/albedo.png")
 		var shiny := StandardMaterial3D.new()
 		if String(piece_def.get("hardware_kind", "")) == "chair_leg":
-			# Replace broken stub with full-height restored oak leg aligned to exact corner & floor
+			# Remove stale off-origin collider BEFORE swapping mesh & repositioning!
+			for child in target.get_children():
+				if child is StaticBody3D:
+					child.queue_free()
 			var old_box := target.get_aabb()
 			var leg_top_y := old_box.end.y
 			var cx := old_box.get_center().x
@@ -290,19 +315,27 @@ func install_hardware(part_name: String) -> bool:
 			cyl.height = maxf(0.35, leg_top_y)
 			target.mesh = cyl
 			target.position = Vector3(cx, cyl.height * 0.5, cz)
+			target.create_trimesh_collision()
+			for child in target.get_children():
+				if child is StaticBody3D and not child.is_queued_for_deletion():
+					child.set_meta("part_name", part_name)
+					child.set_meta("is_pryable", false)
+					child.set_meta("is_hardware", true)
+					child.set_meta("mesh_node", target)
 		else:
 			shiny.albedo_color = Color(0.95, 0.78, 0.36)
 			if brass_alb != null:
 				shiny.albedo_texture = brass_alb
 			shiny.metallic = 0.94
 			shiny.roughness = 0.16
+		shiny.emission_enabled = true
+		shiny.emission = Color(1.0, 0.85, 0.45)
+		shiny.emission_energy_multiplier = 2.0
 		target.material_override = shiny
 
-		# Elastic pop-in juice
-		var orig_scale := target.scale
-		target.scale = orig_scale * 0.6
-		var tw := create_tween().set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_ELASTIC)
-		tw.tween_property(target, "scale", orig_scale, 0.42)
+		# Gleaming flash decay (no off-origin scale pull!)
+		var tw := create_tween().set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+		tw.tween_property(shiny, "emission_energy_multiplier", 0.0, 0.55)
 
 	hardware_installed.emit(part_name)
 	return true
@@ -373,25 +406,52 @@ func _aabb_corners(b: AABB) -> Array[Vector3]:
 	]
 
 
-func _sample_mesh_points(mesh: Mesh, xf: Transform3D, out: PackedVector3Array, max_pts: int) -> void:
-	if mesh == null:
-		return
-	var faces := mesh.get_faces()
-	var tri_count := faces.size() / 3
-	if tri_count <= 0:
-		return
-	var step := maxi(1, tri_count / max_pts)
-	var i := 0
-	while i < tri_count:
-		var a := faces[i * 3]
-		var b := faces[i * 3 + 1]
-		var c := faces[i * 3 + 2]
-		var centroid := (a + b + c) / 3.0
-		out.append(xf * centroid)
-		i += step
+func _build_area_weighted_samples(entries: Array[Dictionary], target_total: int) -> PackedVector3Array:
+	var tris: Array[Dictionary] = []
+	var total_area := 0.0
+	for entry in entries:
+		var mesh: Mesh = entry["mesh"]
+		var xf: Transform3D = entry["xf"]
+		if mesh == null:
+			continue
+		var faces := mesh.get_faces()
+		var tri_count := faces.size() / 3
+		for i in range(tri_count):
+			var a: Vector3 = xf * faces[i * 3]
+			var b: Vector3 = xf * faces[i * 3 + 1]
+			var c: Vector3 = xf * faces[i * 3 + 2]
+			var cross_v := (b - a).cross(c - a)
+			var area := cross_v.length() * 0.5
+			if area < 0.00005:
+				continue
+			var nrm := cross_v.normalized()
+			var centroid := (a + b + c) / 3.0
+			# Skip hidden bottom floor-contact faces that player cannot sand/spray
+			if nrm.y < -0.85 and centroid.y < 0.06:
+				continue
+			total_area += area
+			tris.append({"c": centroid, "a": area})
+
+	var out := PackedVector3Array()
+	if tris.is_empty() or total_area <= 0.00001:
+		return out
+
+	var step := total_area / float(maxi(1, target_total))
+	var acc := 0.0
+	var next_t := step * 0.5
+	for t in tris:
+		acc += float(t["a"])
+		while acc >= next_t and out.size() < target_total:
+			out.append(t["c"])
+			next_t += step
+	return out
 
 
 func _load_tex(res_path: String) -> Texture2D:
+	if ResourceLoader.exists(res_path):
+		var loaded := ResourceLoader.load(res_path) as Texture2D
+		if loaded != null:
+			return loaded
 	if not FileAccess.file_exists(res_path):
 		return null
 	var img := Image.load_from_file(ProjectSettings.globalize_path(res_path))

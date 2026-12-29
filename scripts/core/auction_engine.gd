@@ -68,6 +68,7 @@ static func create_session(
 		"current_bid": top_bid,
 		"pushes_left": MAX_HYPE_PUSHES,
 		"pushes_used": 0,
+		"walkout": false,
 		"closed": false,
 		"last_event": "聚光灯亮起！%s 率先举牌 $%d！" % [buyers[leader_idx]["name"], top_bid],
 	}
@@ -126,8 +127,9 @@ static func push_hype(session: Dictionary, rng: RandomNumberGenerator) -> Dictio
 
 	next["leader_idx"] = fallback_idx
 	next["current_bid"] = maxi(20, fallback_bid)
+	next["walkout"] = true
 	next["closed"] = true
-	next["last_event"] = "喊价过头吓跑了 %s！由 %s 以 $%d 抄底落锤！" % [
+	next["last_event"] = "喊价过头吓跑了 %s！由 %s 以 $%d 抄底接盘！" % [
 		buyers[old_leader]["name"],
 		buyers[fallback_idx]["name"],
 		int(next["current_bid"]),
@@ -141,11 +143,12 @@ static func accept_current_bid(session: Dictionary) -> Dictionary:
 	var bid := maxi(20, int(next.get("current_bid", 20)))
 	var loot := maxi(0, int(next.get("loot_value", 0)))
 	var buyer_name := String(next["buyers"][int(next["leader_idx"])]["name"])
-	next["last_event"] = "咚！落锤成交！%s 以 $%d 拍下，含暗格战利品共入账 $%d！" % [
-		buyer_name,
-		bid,
-		bid + loot,
-	]
+	if not bool(next.get("walkout", false)):
+		next["last_event"] = "咚！落锤成交！%s 以 $%d 拍下，含暗格战利品共入账 $%d！" % [
+			buyer_name,
+			bid,
+			bid + loot,
+		]
 	return {
 		"ok": true,
 		"sale_price": bid,
