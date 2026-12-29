@@ -5,6 +5,7 @@ const MarketLogic = preload("res://scripts/core/market_logic.gd")
 const RestorationScorer = preload("res://scripts/core/restoration_scorer.gd")
 const AuctionEngine = preload("res://scripts/core/auction_engine.gd")
 const SaveManager = preload("res://scripts/core/save_manager.gd")
+const SfxSynth = preload("res://scripts/audio/sfx_synth.gd")
 
 var _passed := 0
 var _failed := 0
@@ -62,6 +63,7 @@ func _run_all() -> void:
 	_run_test("review_focus_3_hidden_loot_single_claim", _test_hidden_loot_guard)
 	_run_test("review_focus_4_auction_hype_push_and_walkout_floor", _test_auction_engine)
 	_run_test("review_focus_5_save_manager_roundtrip_and_corrupt_recovery", _test_save_manager)
+	_run_test("task4_sfx_synth_builds_all_12_clips", _test_sfx_synth)
 
 
 func _test_catalog() -> void:
@@ -223,3 +225,18 @@ func _test_save_manager() -> void:
 	# Cleanup temp files
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(test_path))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(corrupt_path))
+
+
+func _test_sfx_synth() -> void:
+	var bank: Dictionary = SfxSynth.build_wav_bank()
+	var required := [
+		"wood_thud", "pry_creak", "pry_snap", "sand_loop", "spray_loop",
+		"loot_chime", "hardware_click", "stage_complete", "bid_paddle",
+		"gavel_slam", "coin_burst", "ui_click",
+	]
+	for clip_name in required:
+		assert_true(bank.has(clip_name), "bank contains %s" % clip_name)
+		var stream: AudioStreamWAV = bank[clip_name]
+		assert_true(stream != null and stream.data.size() > 1000, "%s has valid PCM data" % clip_name)
+	assert_eq(bank["sand_loop"].loop_mode, AudioStreamWAV.LOOP_FORWARD, "sand_loop loops")
+	assert_eq(bank["spray_loop"].loop_mode, AudioStreamWAV.LOOP_FORWARD, "spray_loop loops")
