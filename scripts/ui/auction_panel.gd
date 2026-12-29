@@ -36,7 +36,7 @@ func _ready() -> void:
 	_stage_panel.add_child(col)
 
 	var title := Label.new()
-	title.text = "✨ 聚光灯拍卖台"
+	title.text = "✦ 聚光灯拍卖台"
 	title.add_theme_font_size_override("font_size", 22)
 	title.add_theme_color_override("font_color", ThemeHelper.COL_GOLD)
 	col.add_child(title)
@@ -59,13 +59,13 @@ func _ready() -> void:
 	col.add_child(_buyers_box)
 
 	_hype_btn = Button.new()
-	_hype_btn.text = "🔥 鼓动抬价（剩 3 次）"
+	_hype_btn.text = "▲ 鼓动抬价（剩 3 次）"
 	ThemeHelper.style_button(_hype_btn, Color(0.95, 0.56, 0.22), true)
 	_hype_btn.pressed.connect(func() -> void: hype_requested.emit())
 	col.add_child(_hype_btn)
 
 	_accept_btn = Button.new()
-	_accept_btn.text = "🔨 落锤成交"
+	_accept_btn.text = "◆ 落锤成交"
 	ThemeHelper.style_button(_accept_btn, ThemeHelper.COL_EMERALD, true)
 	_accept_btn.pressed.connect(func() -> void: accept_requested.emit())
 	col.add_child(_accept_btn)
@@ -87,7 +87,7 @@ func _ready() -> void:
 	_receipt_panel.add_child(rcol)
 
 	var rtitle := Label.new()
-	rtitle.text = "🔨 落锤成交 · 结算单"
+	rtitle.text = "✦ 落锤成交 · 结算单"
 	rtitle.add_theme_font_size_override("font_size", 24)
 	rtitle.add_theme_color_override("font_color", ThemeHelper.COL_GOLD)
 	rcol.add_child(rtitle)
@@ -137,7 +137,7 @@ func show_session(session: Dictionary) -> void:
 		var top_row := HBoxContainer.new()
 		bc.add_child(top_row)
 		var bname := Label.new()
-		bname.text = "%s%s" % ["👑 " if is_lead else "", String(b["name"])]
+		bname.text = "%s%s" % ["★ " if is_lead else "", String(b["name"])]
 		bname.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		bname.add_theme_font_size_override("font_size", 14)
 		bname.add_theme_color_override("font_color", ThemeHelper.COL_GOLD if is_lead else ThemeHelper.COL_CREAM)
@@ -159,9 +159,9 @@ func show_session(session: Dictionary) -> void:
 	var left := int(session.get("pushes_left", 0))
 	var closed := bool(session.get("closed", false))
 	var walkout := bool(session.get("walkout", false))
-	_hype_btn.text = "已触发惊退流拍！" if walkout else "🔥 鼓动抬价（剩余 %d 次 · 高风险）" % left
+	_hype_btn.text = "已触发惊退流拍！" if walkout else "▲ 鼓动抬价（剩余 %d 次 · 高风险）" % left
 	_hype_btn.disabled = closed or left <= 0
-	_accept_btn.text = "🔨 接受抄底价落锤 ($%d)" % (bid + loot) if walkout else "🔨 立刻落锤成交 ($%d)" % (bid + loot)
+	_accept_btn.text = "◆ 接受抄底价落锤 ($%d)" % (bid + loot) if walkout else "◆ 立刻落锤成交 ($%d)" % (bid + loot)
 	_accept_btn.disabled = false
 
 

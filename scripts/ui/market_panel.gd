@@ -64,7 +64,7 @@ func _ready() -> void:
 	hdr.add_child(_cash_lbl)
 
 	_refresh_btn = Button.new()
-	_refresh_btn.text = "🔄 免费换一批"
+	_refresh_btn.text = "↻ 免费换一批"
 	ThemeHelper.style_button(_refresh_btn, ThemeHelper.COL_GOLD_DIM, false)
 	_refresh_btn.pressed.connect(func() -> void: refresh_requested.emit())
 	hdr.add_child(_refresh_btn)
@@ -132,7 +132,7 @@ func refresh(listings: Array, profile: Dictionary, has_active_job: bool) -> void
 		clue_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		clue_lbl.add_theme_font_size_override("font_size", 13)
 		if bool(lot.get("inspected", false)):
-			clue_lbl.text = "🔊 听诊线索：\n%s" % String(lot.get("clue", ""))
+			clue_lbl.text = "◆ 听诊线索：\n%s" % String(lot.get("clue", ""))
 			clue_lbl.add_theme_color_override("font_color", ThemeHelper.COL_EMERALD if bool(lot.get("has_hidden_loot", false)) else ThemeHelper.COL_MUTED)
 		else:
 			clue_lbl.text = "尚未听诊。\n可花 $10 敲击木板探测内部是否藏有暗格！"
@@ -141,7 +141,7 @@ func refresh(listings: Array, profile: Dictionary, has_active_job: bool) -> void
 
 		var idx := i
 		var inspect_btn := Button.new()
-		inspect_btn.text = "已听诊" if bool(lot.get("inspected", false)) else "👂 敲击听诊 ($10)"
+		inspect_btn.text = "已听诊" if bool(lot.get("inspected", false)) else "◆ 敲击听诊 ($10)"
 		inspect_btn.disabled = bool(lot.get("inspected", false)) or bool(lot.get("purchased", false)) or cash < 10
 		ThemeHelper.style_button(inspect_btn, ThemeHelper.COL_GOLD_DIM, false)
 		inspect_btn.pressed.connect(func() -> void: inspect_requested.emit(idx))

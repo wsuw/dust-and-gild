@@ -139,7 +139,7 @@ func _build_top_bar() -> void:
 	prow.add_child(_steps_lbl)
 
 	_auction_btn = Button.new()
-	_auction_btn.text = "✨ 推上拍卖台"
+	_auction_btn.text = "✦ 推上拍卖台"
 	_auction_btn.disabled = true
 	ThemeHelper.style_button(_auction_btn, ThemeHelper.COL_GOLD, true)
 	_auction_btn.pressed.connect(func() -> void:
@@ -155,25 +155,25 @@ func _build_top_bar() -> void:
 	top.add_child(spacer)
 
 	var mkt_btn := Button.new()
-	mkt_btn.text = "🏪 旧货市场"
+	mkt_btn.text = "旧货市场"
 	ThemeHelper.style_button(mkt_btn, ThemeHelper.COL_GOLD_DIM, false)
 	mkt_btn.pressed.connect(_open_market)
 	top.add_child(mkt_btn)
 
 	var upg_btn := Button.new()
-	upg_btn.text = "⚙ 升级工具"
+	upg_btn.text = "升级工具"
 	ThemeHelper.style_button(upg_btn, ThemeHelper.COL_GOLD_DIM, false)
 	upg_btn.pressed.connect(_open_upgrades)
 	top.add_child(upg_btn)
 
 	_mute_btn = Button.new()
-	_mute_btn.text = "🔊"
+	_mute_btn.text = "音效:开"
 	ThemeHelper.style_button(_mute_btn, ThemeHelper.COL_GOLD_DIM, false)
 	_mute_btn.pressed.connect(func() -> void:
 		if sfx != null:
 			var next_m: bool = not sfx.is_muted()
 			sfx.set_muted(next_m)
-			_mute_btn.text = "🔇" if next_m else "🔊"
+			_mute_btn.text = "音效:关" if next_m else "音效:开"
 	)
 	top.add_child(_mute_btn)
 
@@ -440,7 +440,7 @@ func _on_job_updated(job: Dictionary, score: Dictionary) -> void:
 
 	var can_auc := bool(score.get("can_auction", false))
 	_auction_btn.disabled = not can_auc
-	_auction_btn.text = "✨ 推上聚光灯拍卖台" if can_auc else "满 70% 可拍卖"
+	_auction_btn.text = "✦ 推上聚光灯拍卖台" if can_auc else "满 70% 可拍卖"
 
 
 func _on_loot_revealed(loot: Dictionary) -> void:

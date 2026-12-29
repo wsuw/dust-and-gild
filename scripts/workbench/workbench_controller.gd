@@ -339,12 +339,12 @@ func _handle_tool_raycast(delta: float) -> void:
 			_emit_sparkle(hit_pos)
 			if sfx != null:
 				sfx.play_sfx("stage_complete", 0.02, -2.0)
-			floating_callout.emit("✨ 打磨 100% 焕新原木！", mouse_pos, Color(0.95, 0.82, 0.45))
+			floating_callout.emit("✦ 打磨 100% 焕新原木！", mouse_pos, Color(0.95, 0.82, 0.45))
 		if bool(brush_res.get("just_snapped_paint", false)):
 			_emit_sparkle(hit_pos)
 			if sfx != null:
 				sfx.play_sfx("stage_complete", 0.04, -1.5)
-			floating_callout.emit("✨ 烤漆抛光 100% 完工！", mouse_pos, Color(0.45, 0.96, 0.72))
+			floating_callout.emit("✦ 烤漆抛光 100% 完工！", mouse_pos, Color(0.45, 0.96, 0.72))
 
 	elif tool_id == "hardware":
 		if click_hw and is_hardware:
@@ -355,7 +355,7 @@ func _handle_tool_raycast(delta: float) -> void:
 				add_camera_shake(0.22)
 				if sfx != null:
 					sfx.play_sfx("hardware_click", 0.05, -2.5)
-				floating_callout.emit("🔧 换装新配件！", mouse_pos, Color(0.45, 0.88, 1.0))
+				floating_callout.emit("◆ 换装新配件！", mouse_pos, Color(0.45, 0.88, 1.0))
 
 
 func _stop_continuous_tools() -> void:

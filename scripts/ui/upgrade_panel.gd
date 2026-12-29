@@ -37,7 +37,7 @@ func _ready() -> void:
 	root.add_child(hdr)
 
 	var title := Label.new()
-	title.text = "⚙ 工坊工具升级"
+	title.text = "◆ 工坊工具升级"
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.add_theme_font_size_override("font_size", 22)
 	title.add_theme_color_override("font_color", ThemeHelper.COL_GOLD)
