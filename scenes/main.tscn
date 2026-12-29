@@ -1,0 +1,161 @@
+[gd_scene load_steps=16 format=3]
+
+[ext_resource type="Script" path="res://scripts/core/game_state.gd" id="1_gs"]
+[ext_resource type="Script" path="res://scripts/audio/sfx_synth.gd" id="2_sfx"]
+[ext_resource type="Script" path="res://scripts/workbench/workbench_controller.gd" id="3_wb"]
+
+[sub_resource type="ProceduralSkyMaterial" id="SkyMat_1"]
+sky_top_color = Color(0.08, 0.07, 0.08, 1)
+sky_horizon_color = Color(0.16, 0.12, 0.09, 1)
+ground_bottom_color = Color(0.05, 0.04, 0.04, 1)
+ground_horizon_color = Color(0.12, 0.09, 0.07, 1)
+
+[sub_resource type="Sky" id="Sky_1"]
+sky_material = SubResource("SkyMat_1")
+
+[sub_resource type="Environment" id="Env_1"]
+background_mode = 1
+background_color = Color(0.075, 0.062, 0.055, 1)
+sky = SubResource("Sky_1")
+ambient_light_source = 2
+ambient_light_color = Color(0.42, 0.34, 0.27, 1)
+ambient_light_energy = 0.55
+tonemap_mode = 3
+glow_enabled = true
+glow_intensity = 0.55
+glow_strength = 0.85
+glow_bloom = 0.16
+glow_blend_mode = 1
+fog_enabled = true
+fog_light_color = Color(0.10, 0.08, 0.07, 1)
+fog_density = 0.045
+
+[sub_resource type="BoxMesh" id="DeskMesh_1"]
+size = Vector3(2.8, 0.08, 1.5)
+
+[sub_resource type="BoxMesh" id="WallMesh_1"]
+size = Vector3(4.8, 2.8, 0.12)
+
+[sub_resource type="StandardMaterial3D" id="WallMat_1"]
+albedo_color = Color(0.14, 0.115, 0.095, 1)
+roughness = 0.92
+
+[sub_resource type="CylinderMesh" id="TurntableMesh_1"]
+top_radius = 0.58
+bottom_radius = 0.61
+height = 0.045
+radial_segments = 48
+
+[sub_resource type="StandardMaterial3D" id="TurntableMat_1"]
+albedo_color = Color(0.17, 0.13, 0.10, 1)
+roughness = 0.62
+
+[sub_resource type="TorusMesh" id="RimMesh_1"]
+inner_radius = 0.57
+outer_radius = 0.61
+rings = 48
+ring_segments = 16
+
+[sub_resource type="CylinderMesh" id="LampShadeMesh_1"]
+top_radius = 0.08
+bottom_radius = 0.24
+height = 0.18
+radial_segments = 24
+
+[sub_resource type="StandardMaterial3D" id="LampShadeMat_1"]
+albedo_color = Color(0.14, 0.19, 0.15, 1)
+metallic = 0.65
+roughness = 0.35
+
+[sub_resource type="SphereMesh" id="BulbMesh_1"]
+radius = 0.055
+height = 0.11
+
+[sub_resource type="StandardMaterial3D" id="BulbMat_1"]
+albedo_color = Color(1, 0.92, 0.72, 1)
+emission_enabled = true
+emission = Color(1, 0.82, 0.45, 1)
+emission_energy_multiplier = 3.2
+
+[node name="Main" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Env_1")
+
+[node name="GameState" type="Node" parent="."]
+script = ExtResource("1_gs")
+
+[node name="SfxSynth" type="Node" parent="."]
+script = ExtResource("2_sfx")
+
+[node name="Workbench" type="Node3D" parent="."]
+script = ExtResource("3_wb")
+
+[node name="Lights" type="Node3D" parent="Workbench"]
+
+[node name="WorkLamp" type="SpotLight3D" parent="Workbench/Lights"]
+transform = Transform3D(1, 0, 0, 0, 0.258819, 0.965926, 0, -0.965926, 0.258819, 0, 1.82, 0.32)
+light_color = Color(1, 0.87, 0.68, 1)
+light_energy = 4.6
+shadow_enabled = true
+shadow_blur = 2.0
+spot_range = 4.6
+spot_angle = 52.0
+
+[node name="AuctionSpot" type="SpotLight3D" parent="Workbench/Lights"]
+transform = Transform3D(1, 0, 0, 0, 0.34202, 0.939693, 0, -0.939693, 0.34202, 0, 2.25, 0.65)
+light_color = Color(1, 0.95, 0.82, 1)
+light_energy = 0.0
+shadow_enabled = true
+spot_range = 5.5
+spot_angle = 32.0
+
+[node name="RimLight" type="DirectionalLight3D" parent="Workbench/Lights"]
+transform = Transform3D(0.819152, -0.286788, 0.496732, 0, 0.866025, 0.5, -0.573576, -0.409576, 0.709406, -1.6, 1.5, -1.5)
+light_color = Color(0.52, 0.69, 0.92, 1)
+light_energy = 0.6
+
+[node name="Workshop" type="Node3D" parent="Workbench"]
+
+[node name="WorkbenchTop" type="MeshInstance3D" parent="Workbench/Workshop"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.085, 0.05)
+mesh = SubResource("DeskMesh_1")
+
+[node name="BackWall" type="MeshInstance3D" parent="Workbench/Workshop"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.15, -1.15)
+mesh = SubResource("WallMesh_1")
+surface_material_override/0 = SubResource("WallMat_1")
+
+[node name="LampShade" type="MeshInstance3D" parent="Workbench/Workshop"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.88, 0.12)
+mesh = SubResource("LampShadeMesh_1")
+surface_material_override/0 = SubResource("LampShadeMat_1")
+
+[node name="LampBulb" type="MeshInstance3D" parent="Workbench/Workshop"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.79, 0.12)
+mesh = SubResource("BulbMesh_1")
+surface_material_override/0 = SubResource("BulbMat_1")
+
+[node name="Turntable" type="Node3D" parent="Workbench"]
+
+[node name="Plinth" type="MeshInstance3D" parent="Workbench/Turntable"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.0225, 0)
+mesh = SubResource("TurntableMesh_1")
+surface_material_override/0 = SubResource("TurntableMat_1")
+
+[node name="BrassRim" type="MeshInstance3D" parent="Workbench/Turntable"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.022, 0)
+mesh = SubResource("RimMesh_1")
+
+[node name="PieceMount" type="Node3D" parent="Workbench/Turntable"]
+
+[node name="CameraPivot" type="Node3D" parent="Workbench"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.44, 0)
+
+[node name="Camera3D" type="Camera3D" parent="Workbench/CameraPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1.62)
+fov = 42.0
+near = 0.05
+far = 40.0
+
+[node name="UI" type="CanvasLayer" parent="."]
