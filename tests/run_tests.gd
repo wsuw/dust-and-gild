@@ -6,6 +6,7 @@ const RestorationScorer = preload("res://scripts/core/restoration_scorer.gd")
 const AuctionEngine = preload("res://scripts/core/auction_engine.gd")
 const SaveManager = preload("res://scripts/core/save_manager.gd")
 const SfxSynth = preload("res://scripts/audio/sfx_synth.gd")
+const RestorationSurface = preload("res://scripts/workbench/restoration_surface.gd")
 
 var _passed := 0
 var _failed := 0
@@ -64,6 +65,7 @@ func _run_all() -> void:
 	_run_test("review_focus_4_auction_hype_push_and_walkout_floor", _test_auction_engine)
 	_run_test("review_focus_5_save_manager_roundtrip_and_corrupt_recovery", _test_save_manager)
 	_run_test("task4_sfx_synth_builds_all_12_clips", _test_sfx_synth)
+	_run_test("task5_restoration_surface_brush_and_88_snap", _test_restoration_surface)
 
 
 func _test_catalog() -> void:
@@ -240,3 +242,43 @@ func _test_sfx_synth() -> void:
 		assert_true(stream != null and stream.data.size() > 1000, "%s has valid PCM data" % clip_name)
 	assert_eq(bank["sand_loop"].loop_mode, AudioStreamWAV.LOOP_FORWARD, "sand_loop loops")
 	assert_eq(bank["spray_loop"].loop_mode, AudioStreamWAV.LOOP_FORWARD, "spray_loop loops")
+
+
+func _test_restoration_surface() -> void:
+	var surf := RestorationSurface.new()
+	var aabb := AABB(Vector3(-0.5, 0.0, -0.5), Vector3(1.0, 1.0, 1.0))
+	var pts := PackedVector3Array()
+	for ix in range(4):
+		for iy in range(4):
+			for iz in range(4):
+				pts.append(Vector3(-0.375 + ix * 0.25, 0.125 + iy * 0.25, -0.375 + iz * 0.25))
+	surf.setup(aabb, pts, 16)
+	assert_approx(surf.get_sanded_ratio(), 0.0, 0.001, "starts 0% sanded")
+	assert_approx(surf.get_painted_ratio(), 0.0, 0.001, "starts 0% painted")
+
+	# Painting unsanded wood should have minimal/blocked effect until sanded
+	var paint_early := surf.apply_brush(Vector3(0.0, 0.5, 0.0), 0.35, 1, 1.0)
+	assert_approx(float(paint_early["painted_ratio"]), 0.0, 0.001, "cannot paint unsanded surface")
+
+	# Sanding across the piece triggers 88% snap exactly ONCE
+	var snapped_count := 0
+	for p in pts:
+		var r := surf.apply_brush(p, 0.28, 0, 1.0)
+		if bool(r["just_snapped_sand"]):
+			snapped_count += 1
+	assert_eq(snapped_count, 1, "88% sand snap fires exactly once")
+	assert_approx(surf.get_sanded_ratio(), 1.0, 0.001, "snapped sand ratio is 1.0")
+
+	# Now spraying across sanded piece works and snaps paint exactly ONCE
+	var paint_snaps := 0
+	for p in pts:
+		var r := surf.apply_brush(p, 0.28, 1, 1.0)
+		if bool(r["just_snapped_paint"]):
+			paint_snaps += 1
+	assert_eq(paint_snaps, 1, "88% paint snap fires exactly once")
+	assert_approx(surf.get_painted_ratio(), 1.0, 0.001, "snapped paint ratio is 1.0")
+
+	# Zero-sample setup must not divide by zero
+	var empty_surf := RestorationSurface.new()
+	empty_surf.setup(aabb, PackedVector3Array(), 8)
+	assert_approx(empty_surf.get_sanded_ratio(), 0.0, 0.001, "zero samples safe")
